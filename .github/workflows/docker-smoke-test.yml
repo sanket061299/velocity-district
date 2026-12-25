@@ -39,6 +39,9 @@ jobs:
           curl --fail --silent 'http://127.0.0.1:3001/socket.io/?EIO=4&transport=polling' | grep -q '"sid"'
           echo "HTTP, frontend and Socket.IO handshake checks passed."
 
+      - name: Verify acceleration, steering and braking through Socket.IO
+        run: docker exec velocity-district-test node scripts/control-smoke-test.cjs
+
       - name: Show container logs
         if: always()
         run: docker logs velocity-district-test || true
