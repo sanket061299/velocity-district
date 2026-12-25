@@ -32,6 +32,7 @@ function snapshot(room) {
   return {
     code: room.code,
     hostId: room.hostId,
+    mode: room.mode,
     state: room.state,
     track: room.track,
     traffic: room.traffic,
@@ -45,10 +46,11 @@ function broadcast(room) {
   io.to(room.code).emit("room:update", snapshot(room));
 }
 
-function createRoom() {
+function createRoom(mode = "laps") {
   const room = {
     code: roomCode(),
     hostId: null,
+    mode,
     state: "waiting",
     track: "Highway Traffic Run",
     players: new Map(),
@@ -90,7 +92,7 @@ function joinRoom(socket, room, details = {}) {
 
 io.on("connection", socket => {
   socket.on("room:create", details => {
-    const room = createRoom();
+    const room = createRoom("laps");
     joinRoom(socket, room, details);
     socket.emit("room:created", { code: room.code });
   });
@@ -106,8 +108,8 @@ io.on("connection", socket => {
   });
 
   socket.on("room:quick", details => {
-    let room = [...rooms.values()].find(item => item.state === "waiting");
-    if (!room) room = createRoom();
+    let room = [...rooms.values()].find(item => item.mode === "quick" && item.state === "waiting");
+    if (!room) room = createRoom("quick");
     joinRoom(socket, room, details);
   });
 
@@ -174,7 +176,7 @@ io.on("connection", socket => {
         player.z = 0;
         player.heading = 0;
         player.speed = 0;
-        player.lap = 1;
+        player.lap = room.mode === "quick" ? 0 : 1;
         player.distance = -gridRow * 7.5;
         gridIndex += 1;
         player.finished = false;
@@ -223,6 +225,23 @@ setInterval(() => {
       trafficCar.distance += (trafficCar.speed / 3.6) * dt;
     }
 
+    // Quick Match is an endless traffic-survival run: recycle cars ahead of the pack
+    // instead of ending the run at the private-room three-lap distance.
+    if (room.mode === "quick") {
+      let furthestDistance = 0;
+      for (const player of room.players.values()) {
+        if (player.distance > furthestDistance) furthestDistance = player.distance;
+      }
+      let recycleIndex = 0;
+      for (const trafficCar of room.traffic) {
+        if (trafficCar.distance < furthestDistance - 45) {
+          trafficCar.distance = furthestDistance + 180 + recycleIndex * 58;
+          trafficCar.x = [-3.35, 0, 3.35][(simulationTick + recycleIndex) % 3];
+          recycleIndex += 1;
+        }
+      }
+    }
+
     for (const player of room.players.values()) {
       if (player.finished) continue;
 
@@ -262,12 +281,17 @@ setInterval(() => {
         continue;
       }
 
-      player.lap = Math.max(1, Math.min(TOTAL_LAPS, Math.floor(player.distance / RACE_LAP_METERS) + 1));
-      if (player.distance >= RACE_DISTANCE_METERS) {
-        player.finished = true;
-        player.place = room.finishOrder.length + 1;
-        room.finishOrder.push(player.id);
-        io.to(player.id).emit("race:finished", { place: player.place });
+      if (room.mode === "quick") {
+        // No lap counter or finish line in quick mode; a run ends only on a crash.
+        player.lap = 0;
+      } else {
+        player.lap = Math.max(1, Math.min(TOTAL_LAPS, Math.floor(player.distance / RACE_LAP_METERS) + 1));
+        if (player.distance >= RACE_DISTANCE_METERS) {
+          player.finished = true;
+          player.place = room.finishOrder.length + 1;
+          room.finishOrder.push(player.id);
+          io.to(player.id).emit("race:finished", { place: player.place });
+        }
       }
     }
 
