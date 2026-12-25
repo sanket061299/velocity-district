@@ -298,7 +298,12 @@ setInterval(() => {
     if ([...room.players.values()].every(player => player.finished)) {
       room.state = "finished";
     }
-    if (simulationTick % 2 === 0) {
+    // Keep small rooms responsive while reducing snapshot bandwidth as rooms grow.
+    const snapshotEveryTicks = room.players.size > 64 ? 6
+      : room.players.size > 32 ? 4
+      : room.players.size > 16 ? 3
+      : 2;
+    if (simulationTick % snapshotEveryTicks === 0) {
       io.to(room.code).volatile.emit("room:update", snapshot(room));
     }
   }
