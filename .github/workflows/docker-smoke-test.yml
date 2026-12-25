@@ -1,0 +1,48 @@
+name: Docker build and smoke test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  docker-smoke-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Build Docker image
+        run: docker build --pull -t velocity-district:test .
+
+      - name: Start container
+        run: docker run -d --name velocity-district-test -p 3001:3001 velocity-district:test
+
+      - name: Check HTTP health and frontend
+        run: |
+          set -eu
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:3001/health > /tmp/health.json; then
+              break
+            fi
+            sleep 2
+          done
+          cat /tmp/health.json
+          node -e "const h=require('/tmp/health.json'); if (!h.ok) process.exit(1)"
+          curl --fail --silent http://127.0.0.1:3001/ | grep -q 'id="root"'
+          curl --fail --silent 'http://127.0.0.1:3001/socket.io/?EIO=4&transport=polling' | grep -q '"sid"'
+          echo "HTTP, frontend and Socket.IO handshake checks passed."
+
+      - name: Show container logs
+        if: always()
+        run: docker logs velocity-district-test || true
+
+      - name: Remove test container
+        if: always()
+        run: docker rm -f velocity-district-test || true
