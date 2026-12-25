@@ -194,6 +194,12 @@ setInterval(() => {
   for (const room of rooms.values()) {
     if (room.state !== "racing") continue;
 
+    // Advance AI traffic exactly once per room tick, regardless of player count.
+    const dt = TICK_MS / 1000;
+    for (const trafficCar of room.traffic) {
+      trafficCar.distance += (trafficCar.speed / 3.6) * dt;
+    }
+
     for (const player of room.players.values()) {
       if (player.finished) continue;
 
@@ -214,11 +220,6 @@ setInterval(() => {
       const lateralSpeed = 4.0 + player.speed / 80;
       player.x = clamp(player.x + steer * lateralSpeed * steeringRate * dt, -5.2, 5.2);
       player.distance += (player.speed / 3.6) * dt;
-
-      // Traffic drives independently so racers can overtake and be overtaken.
-      for (const trafficCar of room.traffic) {
-        trafficCar.distance += (trafficCar.speed / 3.6) * dt;
-      }
 
       const collision = room.traffic.find(obstacle =>
         Math.abs(player.x - obstacle.x) < 1.7 &&
