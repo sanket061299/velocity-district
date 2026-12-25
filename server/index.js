@@ -147,7 +147,7 @@ io.on("connection", socket => {
         color: trafficColors[index % trafficColors.length]
       }));
       for (const player of room.players.values()) {
-        player.x = (Math.random() - 0.5) * 5;
+        player.x = 0;
         player.z = 0;
         player.heading = 0;
         player.speed = 0;
