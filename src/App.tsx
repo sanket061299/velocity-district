@@ -446,6 +446,16 @@ export default function App() {
     socket.current?.emit("race:rejoin");
   };
 
+  const leaveSession = () => {
+    keys.current = {};
+    socket.current?.emit("room:leave");
+    setCrashInfo(null);
+    setCountdown("");
+    setRoom(null);
+    setSpeed(0);
+    setScreen("menu");
+  };
+
   const enter = (mode: "create" | "join" | "quick") => {
     const s = socket.current;
     if (!s?.connected) { window.alert("The game server is not connected yet."); return; }
@@ -538,7 +548,7 @@ export default function App() {
         <div className="brand small">VELOCITY <b>DISTRICT</b></div>
         <div className="pill">● {status}</div><div className="pill">ROOM {room?.code}</div><div className="pill">{racers.length} RACERS</div>
         <button onClick={toggleAudio}>{muted ? "UNMUTE AUDIO" : "MUTE AUDIO"}</button>
-        <button onClick={() => setScreen("lobby")}>EXIT RACE</button>
+        <button onClick={leaveSession}>EXIT RACE</button>
       </header>
       <section className="race-hud">
         <div className="position"><small>POSITION</small><strong>{position}<sup>TH</sup></strong></div>
@@ -552,7 +562,7 @@ export default function App() {
       </section>
       {countdown !== "" && <div className="countdown">{countdown}</div>}
       {crashInfo && <div className="crash-overlay"><div className="crash-card"><span className="eyebrow">RACE INCIDENT</span><h2>TRAFFIC CRASH</h2><p>{crashInfo}. Your run has ended.</p>{room?.mode === "quick" && <button className="primary wide" onClick={rejoinQuickRace}>REJOIN QUICK RACE</button>}<button className="ghost wide" onClick={() => setScreen("lobby")}>BACK TO LOBBY</button></div></div>}
-      <div className="controls-hint">W / ↑ ACCELERATE · S / ↓ BRAKE · A / ← LEFT · D / → RIGHT · SHIFT NITRO · SPACE HANDBRAKE</div>
+      <div className="controls-hint">W / ↑ ACCELERATE · S / ↓ BRAKE · A / ← LEFT · D / → RIGHT · SPACE HANDBRAKE</div>
       <div className="mobile-controls" aria-label="Touch driving controls">
         <div className="touch-steering">
           <span className="touch-caption">STEERING</span>
@@ -595,7 +605,7 @@ export default function App() {
           </button>
           {room?.mode !== "quick" && !isHost && <p className="host-note">Only the room host can start the race.</p>}
         </>}
-        <button className="ghost wide" onClick={() => setScreen("menu")}>BACK TO GARAGE</button>
+        <button className="ghost wide" onClick={leaveSession}>BACK TO GARAGE</button>
       </div>
     </div> : <div className="menu">
       <header><div className="brand">VELOCITY <b>DISTRICT</b></div><div className="pill">● ONLINE STREET RACING</div></header>
