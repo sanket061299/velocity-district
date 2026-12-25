@@ -157,9 +157,26 @@ async function main() {
   await waitFor(() => quickPlayer()?.lap === 0, 2000, "lap-free quick race state");
   console.log("PASS quick match: mode is endless and lap counter is disabled.");
 
-  // Move to the far-right edge, clear of the three traffic lanes, and pass the old 3 km finish.
-  let quickInput = { throttle: 1, steer: 1, nitro: true, handbrake: false };
-  const quickInputTimer = setInterval(() => quickSocket.emit("player:input", quickInput), 50);
+  // Drive in the starting lane until the traffic collision ends this run.
+  let quickInput = { throttle: 1, steer: 0, nitro: false, handbrake: false };
+  let quickInputTimer = setInterval(() => quickSocket.emit("player:input", quickInput), 50);
+  await waitFor(() => quickPlayer()?.crashed && quickRoom?.state === "finished", 15000, "Quick Match crash");
+  clearInterval(quickInputTimer);
+  quickSocket.emit("player:input", { throttle: 0, steer: 0, nitro: false, handbrake: false });
+  console.log("PASS quick crash: the traffic collision ends the solo run.");
+
+  // The crashed racer can rejoin even when every player has crashed and the room is finished.
+  const quickCrashDistance = quickPlayer().distance;
+  quickSocket.emit("race:rejoin");
+  await waitFor(() => quickRoom?.state === "racing" && quickPlayer() && !quickPlayer().crashed && !quickPlayer().finished,
+    3000, "rejoining a finished Quick Match room");
+  assert.equal(quickPlayer().lap, 0);
+  assert(quickPlayer().distance >= quickCrashDistance, "Rejoin should place the car back near the active run");
+  console.log("PASS quick rejoin: crashed racer returned to the same room without restarting the race.");
+
+  // Protected respawn lets the driver move clear of traffic before normal collisions resume.
+  quickInput = { throttle: 1, steer: 1, nitro: true, handbrake: false };
+  quickInputTimer = setInterval(() => quickSocket.emit("player:input", quickInput), 50);
   try {
     await waitFor(() => {
       const player = quickPlayer();
@@ -168,7 +185,7 @@ async function main() {
         return player;
       }
       return null;
-    }, 5000, "moving away from traffic lanes");
+    }, 5000, "moving away from traffic lanes after respawn");
     const endlessRun = await waitFor(() => {
       const player = quickPlayer();
       return player && player.distance > 3050 && !player.finished && quickRoom?.state === "racing" ? player : null;
