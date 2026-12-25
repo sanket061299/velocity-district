@@ -441,7 +441,8 @@ export default function App() {
   }, [speed, screen, muted]);
 
   const rejoinQuickRace = () => {
-    if (room?.mode !== "quick" || !localRacer?.crashed) return;
+    if (room?.mode !== "quick") return;
+    // The server validates that this socket has crashed; do not wait for the next room snapshot.
     socket.current?.emit("race:rejoin");
   };
 
