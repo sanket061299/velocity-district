@@ -29,3 +29,11 @@ footer{position:absolute;bottom:24px;left:5.5vw;right:5.5vw;display:flex;justify
 .race-info{display:grid;grid-template-columns:auto auto;gap:8px 18px;font-size:11px}.nitro{color:#16b8d4}.countdown{position:fixed;inset:0;display:grid;place-items:center;font:900 100px 'Barlow Condensed';color:#fff;text-shadow:0 0 35px #e83d55;pointer-events:none}
 .controls-hint{position:fixed;top:80px;left:25px;color:#a3b0c2;font-size:9px;letter-spacing:1.5px}.touch{display:none;position:fixed;bottom:150px;right:20px;gap:7px;z-index:8}.touch button{width:48px;height:48px;background:#101c2acc;border:1px solid #607086;color:#fff;border-radius:10px}
 @media(max-width:800px){.menu{padding:22px}.hero{margin:8vh 0 0;width:100%}.hero h1{font-size:76px}.car-show{height:190px}.play-panel{position:relative;right:auto;top:auto;width:100%;margin:10px auto 55px}.hero{margin-top:5vh}.menu{overflow:auto}.menu footer{display:none}.pill{font-size:8px}.lobby-card{margin-top:6vh}.touch{display:grid;grid-template-columns:repeat(2,48px)}.race-hud{left:10px;right:10px;bottom:10px}.position,.speed,.race-info{padding:9px}.speed strong{font-size:40px}.meter{width:90px}.race-info{font-size:9px;gap:5px}.position strong{font-size:36px}}
+
+/* Traffic-run crash feedback */
+.crash-overlay{position:fixed;inset:0;z-index:20;display:grid;place-items:center;background:rgba(5,8,14,.74);backdrop-filter:blur(8px);padding:20px}
+.crash-card{width:min(420px,94vw);padding:32px;background:#111b2a;border:1px solid #e83d5570;box-shadow:0 25px 90px #000b;text-align:center}
+.crash-card h2{font:900 clamp(42px,8vw,66px)/.9 'Barlow Condensed';margin:14px 0;color:#f4f6fa}
+.crash-card p{color:#9ba9ba;font-size:12px;line-height:1.6;margin:14px 0 20px}
+.crash-card .primary{margin-top:6px}
+.race-info b{font-variant-numeric:tabular-nums}
