@@ -77,3 +77,17 @@ After pulling updates, rebuild the container so Docker uses the latest code:
 git pull origin main
 docker compose up -d --build
 ```
+## Real 3D vehicles and moving traffic
+The game bundles six local GLB car models under `public/models/` from Kenney's CC0 Car Kit. The garage previews the selected vehicle in 3D; the same model is used for the player's car, other multiplayer racers and traffic vehicles. No external image host is required at runtime.
+
+Traffic cars have individual server-controlled speeds and advance independently on each 20 Hz simulation tick. This allows the player to overtake slower cars and be overtaken by faster cars. Collision detection uses the same world-distance coordinate.
+
+Steering translates the entire car body laterally across the road. A/D and left/right arrows move the whole vehicle; the car's heading briefly leans into the steering and returns toward straight when the keys are released. The chase camera follows the vehicle while retaining visible lateral screen movement.
+
+Vehicle licensing details: see [ASSET-CREDITS.md](ASSET-CREDITS.md). The official [Kenney Car Kit](https://kenney.nl/assets/car-kit) page identifies the asset pack as CC0.
+
+After pulling an update, rebuild the container so bundled model files are copied into the production Vite build:
+```bash
+git pull origin main
+docker compose up -d --build
+```
