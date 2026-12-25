@@ -526,6 +526,7 @@ export default function App() {
       <header className="hud-top">
         <div className="brand small">VELOCITY <b>DISTRICT</b></div>
         <div className="pill">● {status}</div><div className="pill">ROOM {room?.code}</div><div className="pill">{racers.length} RACERS</div>
+        <button onClick={toggleAudio}>{muted ? "UNMUTE AUDIO" : "MUTE AUDIO"}</button>
         <button onClick={() => setScreen("lobby")}>EXIT RACE</button>
       </header>
       <section className="race-hud">
