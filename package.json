@@ -1,0 +1,33 @@
+{
+  "name": "ultimate-street-racing",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "dev": "concurrently \"npm run server\" \"npm run client\"",
+    "client": "vite --host 0.0.0.0",
+    "server": "node server/index.js",
+    "build": "tsc --noEmit && vite build",
+    "start": "node server/index.js"
+  },
+  "dependencies": {
+    "socket.io": "^4.8.1",
+    "express": "^4.21.2",
+    "cors": "^2.8.5"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^4.3.4",
+    "vite": "^6.0.5",
+    "typescript": "~5.7.2",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1",
+    "@react-three/fiber": "^8.17.10",
+    "@react-three/drei": "^9.120.4",
+    "@react-three/rapier": "^1.5.0",
+    "three": "^0.172.0",
+    "socket.io-client": "^4.8.1",
+    "concurrently": "^9.1.2",
+    "@types/react": "^18.3.18",
+    "@types/react-dom": "^18.3.5",
+    "@types/three": "^0.172.0"
+  }
+}
