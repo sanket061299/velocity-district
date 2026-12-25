@@ -37,7 +37,11 @@ jobs:
           node -e "const h=require('/tmp/health.json'); if (!h.ok) process.exit(1)"
           curl --fail --silent http://127.0.0.1:3001/ | grep -q 'id="root"'
           curl --fail --silent 'http://127.0.0.1:3001/socket.io/?EIO=4&transport=polling' | grep -q '"sid"'
-          echo "HTTP, frontend and Socket.IO handshake checks passed."
+          for model in race.glb race_future.glb hatchback_sports.glb sedan_sports.glb sedan.glb suv_luxury.glb; do
+            curl --fail --silent "http://127.0.0.1:3001/models/$model" -o "/tmp/$model"
+            test "$(wc -c < "/tmp/$model")" -gt 50000
+          done
+          echo "HTTP, frontend, Socket.IO and bundled 3D model checks passed."
 
       - name: Verify acceleration, steering and braking through Socket.IO
         run: docker exec velocity-district-test node scripts/control-smoke-test.cjs
