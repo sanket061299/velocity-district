@@ -456,7 +456,7 @@ export default function App() {
     if (mode === "quick") s.emit("room:quick", details);
   };
   const start = () => {
-    if (room?.hostId !== socket.current?.id) return;
+    if (room?.mode !== "quick" && room?.hostId !== socket.current?.id) return;
     setCrashInfo(null);
     socket.current?.emit("race:start");
   };
@@ -530,7 +530,7 @@ export default function App() {
     .map(t => ({ ...t, z: -(t.distance - currentDistance) * 0.35 }))
     .filter(t => t.z > -150 && t.z < 28);
   const isHost = room?.hostId === socket.current?.id;
-  const canStart = Boolean(isHost && (room?.state === "waiting" || room?.state === "finished") && racers.length > 0);
+  const canStart = Boolean((room?.mode === "quick" || isHost) && (room?.state === "waiting" || room?.state === "finished") && racers.length > 0);
   return <main className="app">
     {screen === "race" ? <>
       <div className="game"><Canvas dpr={[1, 1.15]} gl={{ antialias: false, powerPreference: "high-performance" }}><RaceWorld racers={visibleRacers} traffic={visibleTraffic} me={me} distanceRef={distanceRef} mySpeed={speed} myModel={cars[carIndex].model} /></Canvas></div>
@@ -569,14 +569,9 @@ export default function App() {
           <button type="button" className="touch-control brake-control" aria-label="Brake" {...touchKey("arrowdown")}>
             <span>▼</span><small>BRAKE</small>
           </button>
-          <div className="touch-go-stack">
-            <button type="button" className="touch-control nitro-control" aria-label="Nitro boost" {...touchKey("shift")}>
-              <span>⚡</span><small>NITRO</small>
-            </button>
-            <button type="button" className="touch-control gas-control" aria-label="Accelerate" {...touchKey("arrowup")}>
-              <span>▲</span><small>GAS</small>
-            </button>
-          </div>
+          <button type="button" className="touch-control gas-control" aria-label="Accelerate" {...touchKey("arrowup")}>
+            <span>▲</span><small>GAS</small>
+          </button>
         </div>
       </div>
     </> : screen === "lobby" ? <div className="lobby">
@@ -584,19 +579,21 @@ export default function App() {
       <div className="lobby-card">
         <div className="eyebrow">{room?.mode === "quick" ? "QUICK MATCH · ENDLESS SURVIVAL" : "MULTIPLAYER SESSION"}</div><h1>{room?.mode === "quick" ? "Quick race" : "Race lobby"}<span>.</span></h1>
         <div className="room-code">ROOM CODE <b>{room?.code}</b></div>
-        <p>Share this code with friends. <b>{racers.length} racer{racers.length === 1 ? "" : "s"} connected</b> · No fixed room cap. {room?.mode === "quick" ? "Survive the traffic for as long as possible." : "New racers can join until the host starts the race."}</p>
+        <p>Share this code with friends. <b>{racers.length} racer{racers.length === 1 ? "" : "s"} connected</b> · No fixed room cap. {room?.mode === "quick" ? "Any racer can start. Survive the traffic for as long as possible." : "New racers can join until the host starts the race."}</p>
         <div className="racers">{racers.map(p => <div className="racer" key={p.id}>
           <span className="avatar" style={{ background: p.color }}>{p.name.slice(0, 1).toUpperCase()}</span>
           <span><b>{p.name}</b><small>{p.car}{p.id === socket.current?.id ? " · YOU" : ""}</small></span>
-          <em>{p.id === room?.hostId ? "HOST" : "READY"}</em>
+          <em>{room?.mode === "quick" ? "READY" : p.id === room?.hostId ? "HOST" : "READY"}</em>
         </div>)}</div>
         {room?.mode === "quick" && localRacer?.crashed && ["racing", "finished"].includes(room.state) ? (
           <button className="primary wide" onClick={rejoinQuickRace}>REJOIN QUICK RACE <span>→</span></button>
         ) : <>
           <button className="primary wide" onClick={start} disabled={!canStart}>
-            {isHost ? (canStart ? "START RACE" : "RACE IN PROGRESS") : "WAITING FOR HOST"} <span>→</span>
+            {room?.mode === "quick"
+              ? (canStart ? "START QUICK RACE" : "QUICK RACE IN PROGRESS")
+              : (isHost ? (canStart ? "START RACE" : "RACE IN PROGRESS") : "WAITING FOR HOST")} <span>→</span>
           </button>
-          {!isHost && <p className="host-note">Only the room host can start the race.</p>}
+          {room?.mode !== "quick" && !isHost && <p className="host-note">Only the room host can start the race.</p>}
         </>}
         <button className="ghost wide" onClick={() => setScreen("menu")}>BACK TO GARAGE</button>
       </div>
