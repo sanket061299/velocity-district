@@ -179,8 +179,8 @@ io.on("connection", socket => {
     const code = players.get(socket.id);
     const room = code && rooms.get(code);
     if (!room) return;
-    if (socket.id !== room.hostId) {
-      return socket.emit("room:error", "Only the room host can start the race.");
+    if (room.mode !== "quick" && socket.id !== room.hostId) {
+      return socket.emit("room:error", "Only the room host can start this private race.");
     }
     if (!["waiting", "finished"].includes(room.state) || room.players.size < 1) return;
 
