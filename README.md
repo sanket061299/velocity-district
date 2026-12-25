@@ -7,7 +7,9 @@ A browser-based 3D multiplayer highway racing prototype built with React, Three.
 - Original procedural sports cars and vehicle color selection.
 - Shared traffic vehicles appear in all players' races; the server controls their positions.
 - Server-authoritative player speed, movement, race distance, laps, finish order and traffic collisions.
-- Multiplayer rooms for up to eight racers, room-code joining and quick matchmaking.
+- Multiplayer rooms capped at eight racers, with server-enforced room-code joining and quick matchmaking.
+- The room creator is the host; only the current host can start or restart a race. Host ownership transfers to the next connected racer if the host disconnects.
+- Crashed or finished racers can return to the lobby while the remaining racers finish the active race.
 - Countdown, live player positions, distance and speed HUD, and traffic-crash feedback.
 - Responsive keyboard and touch steering controls.
 
@@ -69,6 +71,9 @@ This is a game prototype, not a production AAA racing title. Car and environment
 
 ## Tests
 A GitHub Actions workflow builds the Docker image, starts a test container, and checks the health endpoint, frontend response and Socket.IO handshake on every push to `main`.
+## Multiplayer authority and capacity
+Each room allows a maximum of eight racers. The server rejects additional joins, and the room creator is the host. Race-start requests from non-host players are rejected by the server even if a client manually emits the event. If the host disconnects, host authority passes to the next connected racer. A crashed or finished player can return to the lobby without room updates forcing that player back into the race view.
+
 ## Movement and controls validation
 The server simulates movement at a fixed 20 Hz tick. Client inputs are sampled every 50 ms. The player car is rendered in a chase-camera view while lane markings, roadside scenery and traffic are offset using the same race-distance coordinate. The `scripts/control-smoke-test.cjs` test connects to a real Socket.IO room and verifies acceleration, right steering, left steering and braking in the running container.
 
