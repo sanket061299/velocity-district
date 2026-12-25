@@ -94,7 +94,8 @@ export default function App() {
   const [status, setStatus] = useState("Connecting");
   const [countdown, setCountdown] = useState<number | string>("");
   const [position, setPosition] = useState(1);
-  const [speed, setSpeed] = useState(0);\n  const [crashInfo, setCrashInfo] = useState<string | null>(null);
+  const [speed, setSpeed] = useState(0);
+  const [crashInfo, setCrashInfo] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [me, setMe] = useState({ x: 0, z: 0, heading: 0 });
   const socket = useRef<Socket | null>(null);
@@ -113,7 +114,8 @@ export default function App() {
       setCountdown(value);
       if (value === "GO!") window.setTimeout(() => setCountdown(""), 900);
     });
-    s.on("race:finished", (result: { place: number }) => window.alert(`Race finished! Position: ${result.place}`));\n    s.on("race:crashed", (result: { distance: number }) => { setCrashInfo(`Traffic collision at ${result.distance} m`); });
+    s.on("race:finished", (result: { place: number }) => window.alert(`Race finished! Position: ${result.place}`));
+    s.on("race:crashed", (result: { distance: number }) => { setCrashInfo(`Traffic collision at ${result.distance} m`); });
     s.connect();
     return () => { s.disconnect(); };
   }, []);
@@ -163,7 +165,9 @@ export default function App() {
       const sorted = [...room.players].sort((a, b) => b.z - a.z);
       setPosition(sorted.findIndex(p => p.id === mine.id) + 1);
     }
-    if (room.state === "racing" || room.state === "countdown" || room.state === "finished") setScreen("race");\n    const meNow = room.players.find(p => p.id === socket.current?.id);\n    if (meNow && !meNow.crashed) setCrashInfo(null);
+    if (room.state === "racing" || room.state === "countdown" || room.state === "finished") setScreen("race");
+    const meNow = room.players.find(p => p.id === socket.current?.id);
+    if (meNow && !meNow.crashed) setCrashInfo(null);
   }, [room]);
 
   const racers = room?.players || [];
@@ -180,7 +184,8 @@ export default function App() {
         <div className="speed"><strong>{speed}</strong><span>KM/H</span><div className="meter"><i style={{ width: `${Math.min(speed / 3.2, 100)}%` }} /></div></div>
         <div className="race-info"><span>LAP</span><b>{(room?.players.find(p=>p.id===socket.current?.id)?.lap)||1} / 3</b><span>DISTANCE</span><b>{Math.floor(room?.players.find(p=>p.id===socket.current?.id)?.distance || 0)} M</b><span>TRAFFIC</span><b className="nitro">{room?.traffic?.length || 0} HAZARDS</b></div>
       </section>
-      {countdown !== "" && <div className="countdown">{countdown}</div>}\n      {crashInfo && <div className="crash-overlay"><div className="crash-card"><span className="eyebrow">RACE INCIDENT</span><h2>TRAFFIC CRASH</h2><p>{crashInfo}. Your run has ended.</p><button className="primary wide" onClick={() => setScreen("lobby")}>BACK TO LOBBY</button></div></div>}
+      {countdown !== "" && <div className="countdown">{countdown}</div>}
+      {crashInfo && <div className="crash-overlay"><div className="crash-card"><span className="eyebrow">RACE INCIDENT</span><h2>TRAFFIC CRASH</h2><p>{crashInfo}. Your run has ended.</p><button className="primary wide" onClick={() => setScreen("lobby")}>BACK TO LOBBY</button></div></div>}
       <div className="controls-hint">WASD / ARROWS · SHIFT NITRO · SPACE HANDBRAKE</div>
       <div className="touch">
         <button onTouchStart={() => keys.current.arrowup = true} onTouchEnd={() => keys.current.arrowup = false}>▲</button>
