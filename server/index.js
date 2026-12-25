@@ -32,9 +32,10 @@ function snapshot(room) {
     code: room.code,
     state: room.state,
     track: room.track,
+    traffic: room.traffic,
     players: [...room.players.values()].map(({
-      id, name, car, color, x, z, heading, speed, lap, distance, finished, place
-    }) => ({ id, name, car, color, x, z, heading, speed, lap, distance, finished, place }))
+      id, name, car, color, x, z, heading, speed, lap, distance, finished, place, crashed
+    }) => ({ id, name, car, color, x, z, heading, speed, lap, distance, finished, place, crashed }))
   };
 }
 function broadcast(room) {
@@ -47,6 +48,7 @@ function createRoom() {
     track: "Neon City",
     players: new Map(),
     finishOrder: [],
+    traffic: [],
     startTimer: null
   };
   rooms.set(room.code, room);
@@ -65,6 +67,7 @@ function joinRoom(socket, room, details = {}) {
     lap: 1,
     distance: 0,
     finished: false,
+    crashed: false,
     place: null,
     input: { throttle: 0, steer: 0, nitro: false }
   };
@@ -135,6 +138,14 @@ io.on("connection", socket => {
       room.startTimer = null;
       room.state = "racing";
       room.finishOrder = [];
+      // Fixed traffic pattern shared by every racer in the room.
+      const trafficColors = ["#457b9d", "#f4a261", "#9b5de5", "#e9ecef", "#2a9d8f"];
+      room.traffic = Array.from({ length: 12 }, (_, index) => ({
+        id: `traffic-${index}`,
+        x: [-3.35, 0, 3.35][(index * 7 + 1) % 3],
+        z: -(11 + index * 7),
+        color: trafficColors[index % trafficColors.length]
+      }));
       for (const player of room.players.values()) {
         player.x = (Math.random() - 0.5) * 5;
         player.z = 0;
@@ -143,6 +154,7 @@ io.on("connection", socket => {
         player.lap = 1;
         player.distance = 0;
         player.finished = false;
+        player.crashed = false;
         player.place = null;
         player.input = { throttle: 0, steer: 0, nitro: false };
       }
@@ -186,11 +198,23 @@ setInterval(() => {
       player.speed = clamp(player.speed + (acceleration + boost) * dt, 0, 320);
       player.heading += steer * (player.speed / 320) * 1.5 * dt;
       player.x = clamp(player.x + steer * (0.8 + player.speed / 200) * dt, -5.2, 5.2);
-      player.z -= Math.cos(player.heading) * player.speed * dt * 0.02;
       player.distance += (player.speed / 3.6) * dt;
+      // Map distance onto a repeating 900 m highway segment.
+      player.z = -((player.distance * 0.1) % 90);
 
-      // The current prototype presents a repeating highway segment.
-      if (player.z < -90) player.z = 0;
+      // Server-authoritative traffic collision: cars occupy three highway lanes.
+      const hit = room.traffic.find(obstacle =>
+        Math.abs(player.x - obstacle.x) < 1.65 && Math.abs(player.z - obstacle.z) < 3.0
+      );
+      if (hit) {
+        player.finished = true;
+        player.crashed = true;
+        player.speed = 0;
+        player.place = room.finishOrder.length + 1;
+        room.finishOrder.push(player.id);
+        io.to(player.id).emit("race:crashed", { obstacleId: hit.id, distance: Math.floor(player.distance) });
+        continue;
+      }
 
       player.lap = Math.min(TOTAL_LAPS, Math.floor(player.distance / RACE_LAP_METERS) + 1);
       if (player.distance >= RACE_LAP_METERS * TOTAL_LAPS) {
