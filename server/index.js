@@ -22,7 +22,6 @@ const TICK_MS = 50;
 const RACE_LAP_METERS = 1000;
 const TOTAL_LAPS = 3;
 const RACE_DISTANCE_METERS = RACE_LAP_METERS * TOTAL_LAPS;
-const MAX_ROOM_PLAYERS = 8;
 
 const clean = (value, max = 18) =>
   String(value || "Racer").replace(/[<>]/g, "").slice(0, max);
@@ -33,7 +32,6 @@ function snapshot(room) {
   return {
     code: room.code,
     hostId: room.hostId,
-    maxPlayers: MAX_ROOM_PLAYERS,
     state: room.state,
     track: room.track,
     traffic: room.traffic,
@@ -63,10 +61,6 @@ function createRoom() {
 }
 
 function joinRoom(socket, room, details = {}) {
-  if (room.players.size >= MAX_ROOM_PLAYERS) {
-    socket.emit("room:error", `Room is full. Maximum ${MAX_ROOM_PLAYERS} racers are allowed.`);
-    return false;
-  }
   if (!room.hostId) room.hostId = socket.id;
 
   const player = {
@@ -108,14 +102,11 @@ io.on("connection", socket => {
     if (room.state !== "waiting") {
       return socket.emit("room:error", "The race has already started. You can join when the host opens the lobby.");
     }
-    if (room.players.size >= MAX_ROOM_PLAYERS) {
-      return socket.emit("room:error", `Room is full. Maximum ${MAX_ROOM_PLAYERS} racers are allowed.`);
-    }
     joinRoom(socket, room, details);
   });
 
   socket.on("room:quick", details => {
-    let room = [...rooms.values()].find(item => item.state === "waiting" && item.players.size < MAX_ROOM_PLAYERS);
+    let room = [...rooms.values()].find(item => item.state === "waiting");
     if (!room) room = createRoom();
     joinRoom(socket, room, details);
   });
@@ -173,16 +164,19 @@ io.on("connection", socket => {
         color: trafficColors[index % trafficColors.length]
       }));
 
-      const startingGrid = [0, -3.15, 3.15, -1.6, 1.6, -4.6, 4.6, 0];
+      const startingLanes = [-3.3, 0, 3.3];
       let gridIndex = 0;
       for (const player of room.players.values()) {
-        player.x = startingGrid[gridIndex % startingGrid.length];
-        gridIndex += 1;
+        const gridRow = Math.floor(gridIndex / startingLanes.length);
+        const laneIndex = gridIndex % startingLanes.length;
+        // Add another staggered row every three racers so large rooms do not stack cars.
+        player.x = startingLanes[(laneIndex + (gridRow % 2)) % startingLanes.length];
         player.z = 0;
         player.heading = 0;
         player.speed = 0;
         player.lap = 1;
-        player.distance = 0;
+        player.distance = -gridRow * 7.5;
+        gridIndex += 1;
         player.finished = false;
         player.crashed = false;
         player.place = null;
@@ -216,8 +210,10 @@ io.on("connection", socket => {
 });
 
 // Server-authoritative movement simulation at 20 Hz.
-// The same distance coordinate drives traffic display, collision and race progress.
+// Room position snapshots are sent at 10 Hz to reduce traffic in large rooms.
+let simulationTick = 0;
 setInterval(() => {
+  simulationTick += 1;
   for (const room of rooms.values()) {
     if (room.state !== "racing") continue;
 
@@ -266,7 +262,7 @@ setInterval(() => {
         continue;
       }
 
-      player.lap = Math.min(TOTAL_LAPS, Math.floor(player.distance / RACE_LAP_METERS) + 1);
+      player.lap = Math.max(1, Math.min(TOTAL_LAPS, Math.floor(player.distance / RACE_LAP_METERS) + 1));
       if (player.distance >= RACE_DISTANCE_METERS) {
         player.finished = true;
         player.place = room.finishOrder.length + 1;
@@ -278,7 +274,9 @@ setInterval(() => {
     if ([...room.players.values()].every(player => player.finished)) {
       room.state = "finished";
     }
-    broadcast(room);
+    if (simulationTick % 2 === 0) {
+      io.to(room.code).volatile.emit("room:update", snapshot(room));
+    }
   }
 }, TICK_MS);
 
