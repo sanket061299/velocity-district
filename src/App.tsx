@@ -17,9 +17,9 @@ type Keys = Record<string, boolean>;
 const serverUrl = import.meta.env.VITE_SERVER_URL || window.location.origin;
 
 function Road({ distance }: { distance: number }) {
-  const dashOffset = distance % 10;
-  const treeOffset = distance % 8;
-  const lampOffset = distance % 20;
+  const dashOffset = (distance * 0.35) % 10;
+  const treeOffset = (distance * 0.35) % 8;
+  const lampOffset = (distance * 0.35) % 20;
   return <group>
     {/* A long road slab with continuously scrolling markings and scenery. */}
     <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.12, -48]} receiveShadow>
@@ -81,19 +81,20 @@ function Car({ position, color, heading = 0, speed = 0 }: { position: [number, n
     {[-0.42, 0.42].map(x => <mesh key={x} position={[x, 0.62, 1.34]}><boxGeometry args={[0.24, 0.13, 0.04]} /><meshBasicMaterial color="#ff334f" /></mesh>)}
   </group>;
 }
-function RaceWorld({ racers, traffic, me, distance }: {
+function RaceWorld({ racers, traffic, me, distance, mySpeed }: {
   racers: Racer[];
   traffic: TrafficCar[];
   me: { x: number; z: number; heading: number };
   distance: number;
+  mySpeed: number;
 }) {
   const camera = useRef<THREE.PerspectiveCamera>(null);
   useFrame((_, dt) => {
     if (!camera.current) return;
     // Keep the chase camera slightly behind the vehicle so steering is visible.
-    const target = new THREE.Vector3(me.x * 0.38, 5.4, 11);
+    const target = new THREE.Vector3(me.x * 0.2, 5.4, 11);
     camera.current.position.lerp(target, 1 - Math.exp(-dt * 5));
-    camera.current.lookAt(me.x * 0.12, 0.65, -18);
+    camera.current.lookAt(me.x * 0.08, 0.65, -18);
   });
   return <>
     <PerspectiveCamera ref={camera} makeDefault position={[0, 5.4, 11]} fov={66} />
@@ -105,7 +106,7 @@ function RaceWorld({ racers, traffic, me, distance }: {
     <Road distance={distance} />
     {traffic.map(t => <Car key={t.id} position={[t.x, 0.04, t.z ?? 0]} color={t.color} speed={55} />)}
     {racers.map(r => <Car key={r.id} position={[r.x, 0.05, r.z]} heading={r.heading} color={r.color} speed={r.speed} />)}
-    <Car position={[me.x, 0.05, 0]} heading={me.heading} color="#ed3348" speed={0} />
+    <Car position={[me.x, 0.05, 0]} heading={me.heading} color="#ed3348" speed={mySpeed} />
   </>;
 }
 export default function App() {
@@ -171,12 +172,13 @@ export default function App() {
     const tick = () => {
       const k = keys.current;
       const throttle = (k.w || k.arrowup ? 1 : 0) - (k.s || k.arrowdown ? 1 : 0);
-      const steer = (k.a || k.arrowleft ? 1 : 0) - (k.d || k.arrowright ? 1 : 0);
-      socket.current?.emit("player:input", { throttle, steer, nitro: !!k.shift });
-      frame = requestAnimationFrame(tick);
+      const steer = (k.d || k.arrowright ? 1 : 0) - (k.a || k.arrowleft ? 1 : 0);
+      socket.current?.emit("player:input", { throttle, steer, nitro: !!k.shift, handbrake: !!k[" "] });
+      
     };
+    const inputTimer = window.setInterval(tick, 50);
     tick();
-    return () => cancelAnimationFrame(frame);
+    return () => window.clearInterval(inputTimer);
   }, [screen]);
 
   useEffect(() => {
@@ -198,13 +200,13 @@ export default function App() {
   const currentDistance = localRacer?.distance || 0;
   const visibleRacers = racers
     .filter(p => p.id !== socket.current?.id && Math.abs(p.distance - currentDistance) < 150)
-    .map(p => ({ ...p, z: -(p.distance - currentDistance) * 1.1 }));
+    .map(p => ({ ...p, z: -(p.distance - currentDistance) * 0.35 }));
   const visibleTraffic = (room?.traffic || [])
-    .map(t => ({ ...t, z: -(t.distance - currentDistance) * 1.1 }))
+    .map(t => ({ ...t, z: -(t.distance - currentDistance) * 0.35 }))
     .filter(t => t.z > -150 && t.z < 28);
   return <main className="app">
     {screen === "race" ? <>
-      <div className="game"><Canvas shadows dpr={[1, 1.5]}><RaceWorld racers={visibleRacers} traffic={visibleTraffic} me={me} distance={currentDistance} /></Canvas></div>
+      <div className="game"><Canvas shadows dpr={[1, 1.5]}><RaceWorld racers={visibleRacers} traffic={visibleTraffic} me={me} distance={currentDistance} mySpeed={speed} /></Canvas></div>
       <header className="hud-top">
         <div className="brand small">VELOCITY <b>DISTRICT</b></div>
         <div className="pill">● {status}</div><div className="pill">ROOM {room?.code}</div>
