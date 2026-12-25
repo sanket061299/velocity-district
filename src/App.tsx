@@ -78,7 +78,7 @@ function createGameAudio(muted: boolean): GameAudio {
     oscillator.stop(now + duration + 0.03);
   };
   const sequencer = window.setInterval(() => {
-    if (context.state !== "running" || master.gain.value < 0.001) return;
+    if (context.state !== "running") return;
     const beat = step % 16;
     if (beat % 2 === 0) playTone(melody[beat], 0.19, 0.035, "triangle");
     if (beat % 4 === 0) playTone(bass[Math.floor(beat / 2) % bass.length], 0.38, 0.055, "sawtooth");
