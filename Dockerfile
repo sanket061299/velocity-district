@@ -19,6 +19,7 @@ RUN npm install --omit=dev --no-audit --no-fund \
     && npm cache clean --force
 
 COPY server ./server
+COPY scripts ./scripts
 COPY --from=build /app/dist ./dist
 
 EXPOSE 3001
