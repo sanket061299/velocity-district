@@ -12,7 +12,7 @@ const cars = [
 ];
 type Racer = { id: string; name: string; car: string; color: string; x: number; z: number; heading: number; speed: number; lap: number; distance: number; finished: boolean; crashed?: boolean; place: number | null };
 type TrafficCar = { id: string; x: number; distance: number; speed: number; model: string; color: string; z?: number };
-type Room = { code: string; state: string; track: string; players: Racer[]; traffic: TrafficCar[] };
+type Room = { code: string; hostId: string; maxPlayers: number; state: string; track: string; players: Racer[]; traffic: TrafficCar[] };
 type Keys = Record<string, boolean>;
 const serverUrl = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? "http://localhost:3001" : window.location.origin);
 
@@ -163,7 +163,11 @@ export default function App() {
     if (mode === "join") s.emit("room:join", { ...details, code: code.trim().toUpperCase() });
     if (mode === "quick") s.emit("room:quick", details);
   };
-  const start = () => { setCrashInfo(null); socket.current?.emit("race:start"); };
+  const start = () => {
+    if (room?.hostId !== socket.current?.id) return;
+    setCrashInfo(null);
+    socket.current?.emit("race:start");
+  };
 
   useEffect(() => {
     if (screen !== "race") return;
@@ -200,8 +204,13 @@ export default function App() {
       const sorted = [...room.players].sort((a, b) => b.distance - a.distance);
       setPosition(sorted.findIndex(p => p.id === mine.id) + 1);
     }
-    if (room.state === "racing" || room.state === "countdown" || room.state === "finished") setScreen("race");
     const meNow = room.players.find(p => p.id === socket.current?.id);
+    if (room.state === "waiting") setScreen("lobby");
+    // A player who has crashed or finished can stay in the lobby while others race.
+    // Countdown is included so everyone sees the next race's countdown after the host restarts.
+    if (room.state === "countdown" || (room.state === "racing" && meNow && !meNow.finished && !meNow.crashed)) {
+      setScreen("race");
+    }
     if (meNow && !meNow.crashed) setCrashInfo(null);
   }, [room]);
 
@@ -214,6 +223,8 @@ export default function App() {
   const visibleTraffic = (room?.traffic || [])
     .map(t => ({ ...t, z: -(t.distance - currentDistance) * 0.35 }))
     .filter(t => t.z > -150 && t.z < 28);
+  const isHost = room?.hostId === socket.current?.id;
+  const canStart = Boolean(isHost && (room?.state === "waiting" || room?.state === "finished") && racers.length > 0);
   return <main className="app">
     {screen === "race" ? <>
       <div className="game"><Canvas shadows dpr={[1, 1.5]}><RaceWorld racers={visibleRacers} traffic={visibleTraffic} me={me} distance={currentDistance} mySpeed={speed} myModel={cars[carIndex].model} /></Canvas></div>
@@ -241,13 +252,16 @@ export default function App() {
       <div className="lobby-card">
         <div className="eyebrow">MULTIPLAYER SESSION</div><h1>Race lobby<span>.</span></h1>
         <div className="room-code">ROOM CODE <b>{room?.code}</b></div>
-        <p>Share this code with friends. Up to 8 racers can join this room.</p>
-        <div className="racers">{racers.map((p, i) => <div className="racer" key={p.id}>
+        <p>Share this code with friends. {racers.length}/{room?.maxPlayers || 8} racer slots used.</p>
+        <div className="racers">{racers.map(p => <div className="racer" key={p.id}>
           <span className="avatar" style={{ background: p.color }}>{p.name.slice(0, 1).toUpperCase()}</span>
           <span><b>{p.name}</b><small>{p.car}{p.id === socket.current?.id ? " · YOU" : ""}</small></span>
-          <em>{i === 0 ? "HOST" : "READY"}</em>
+          <em>{p.id === room?.hostId ? "HOST" : "READY"}</em>
         </div>)}</div>
-        <button className="primary wide" onClick={start}>START RACE <span>→</span></button>
+        <button className="primary wide" onClick={start} disabled={!canStart}>
+          {isHost ? (canStart ? "START RACE" : "RACE IN PROGRESS") : "WAITING FOR HOST"} <span>→</span>
+        </button>
+        {!isHost && <p className="host-note">Only the room host can start the race.</p>}
         <button className="ghost wide" onClick={() => setScreen("menu")}>BACK TO GARAGE</button>
       </div>
     </div> : <div className="menu">
