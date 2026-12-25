@@ -3,11 +3,12 @@
 A browser-based 3D multiplayer highway racing prototype built with React, Three.js / React Three Fiber, Rapier, Socket.IO and Node.js.
 
 ## Game experience
-- Three-dimensional highway scene with roadside trees, guardrails, road lamps and lane markings.
+- Enhanced 3D highway environment with procedural asphalt aggregate texture, textured forest-floor terrain, atmospheric sky and fog, rolling hills, layered evergreen trees, shrubs, rocks, detailed shoulders, lane markings and metal guardrails.
 - Original procedural sports cars and vehicle color selection.
 - Shared traffic vehicles appear in all players' races; the server controls their positions.
 - Server-authoritative player speed, movement, race distance, laps, finish order and traffic collisions.
-- Multiplayer rooms capped at eight racers, with server-enforced room-code joining and quick matchmaking.
+- Multiplayer rooms have no fixed player cap; the lobby and race HUD show the live number of connected racers. Practical capacity depends on server, network and player-device performance.
+- The starting grid automatically adds staggered rows as more racers join, instead of stacking every racer in the same positions.
 - The room creator is the host; only the current host can start or restart a race. Host ownership transfers to the next connected racer if the host disconnects.
 - Crashed or finished racers can return to the lobby while the remaining racers finish the active race.
 - Countdown, live player positions, distance and speed HUD, and traffic-crash feedback.
@@ -72,10 +73,10 @@ This is a game prototype, not a production AAA racing title. Car and environment
 ## Tests
 A GitHub Actions workflow builds the Docker image, starts a test container, and checks the health endpoint, frontend response and Socket.IO handshake on every push to `main`.
 ## Multiplayer authority and capacity
-Each room allows a maximum of eight racers. The server rejects additional joins, and the room creator is the host. Race-start requests from non-host players are rejected by the server even if a client manually emits the event. If the host disconnects, host authority passes to the next connected racer. A crashed or finished player can return to the lobby without room updates forcing that player back into the race view.
+Rooms have no hard-coded player-count limit. The lobby and race HUD show the current number of connected racers. There is no promise of infinite capacity: practical throughput depends on the server, network and browsers. New players can join while the room is waiting; the host starts the race when ready. The room creator is the host. Race-start requests from non-host players are rejected by the server even if a client manually emits the event. If the host disconnects, host authority passes to the next connected racer. A crashed or finished player can return to the lobby without room updates forcing that player back into the race view.
 
 ## Movement and controls validation
-The server simulates movement at a fixed 20 Hz tick. Client inputs are sampled every 50 ms. The player car is rendered in a chase-camera view while lane markings, roadside scenery and traffic are offset using the same race-distance coordinate. The `scripts/control-smoke-test.cjs` test connects to a real Socket.IO room and verifies acceleration, right steering, left steering and braking in the running container.
+The server simulates movement at a fixed 20 Hz tick and publishes best-effort multiplayer position snapshots at 10 Hz to reduce network traffic in larger rooms. Client inputs are sampled every 50 ms. The player car is rendered in a chase-camera view while lane markings, roadside scenery and traffic are offset using the same race-distance coordinate. The `scripts/control-smoke-test.cjs` test connects to a real Socket.IO room and verifies acceleration, right steering, left steering and braking in the running container.
 
 After pulling updates, rebuild the container so Docker uses the latest code:
 ```bash
