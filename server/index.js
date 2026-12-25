@@ -208,7 +208,7 @@ setInterval(() => {
 
       // A/D and left/right arrows map naturally to left/right screen movement.
       const steeringRate = 0.55 + player.speed / 320;
-      player.heading = clamp(player.heading + steer * steeringRate * dt * 2.6, -0.75, 0.75);
+      player.heading = clamp(player.heading - steer * steeringRate * dt * 2.6, -0.75, 0.75);
       player.x = clamp(player.x + steer * (1.25 + player.speed / 95) * dt, -5.2, 5.2);
       player.distance += (player.speed / 3.6) * dt;
 
