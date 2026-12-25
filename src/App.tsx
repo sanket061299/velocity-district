@@ -1,6 +1,6 @@
 import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { PerspectiveCamera, useGLTF } from "@react-three/drei";
+import { PerspectiveCamera, Sky, useGLTF } from "@react-three/drei";
 import { io, Socket } from "socket.io-client";
 import * as THREE from "three";
 
@@ -12,48 +12,214 @@ const cars = [
 ];
 type Racer = { id: string; name: string; car: string; color: string; x: number; z: number; heading: number; speed: number; lap: number; distance: number; finished: boolean; crashed?: boolean; place: number | null };
 type TrafficCar = { id: string; x: number; distance: number; speed: number; model: string; color: string; z?: number };
-type Room = { code: string; hostId: string; maxPlayers: number; state: string; track: string; players: Racer[]; traffic: TrafficCar[] };
+type Room = { code: string; hostId: string; state: string; track: string; players: Racer[]; traffic: TrafficCar[] };
 type Keys = Record<string, boolean>;
 const serverUrl = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? "http://localhost:3001" : window.location.origin);
 
 function Road({ distance }: { distance: number }) {
-  const dashOffset = (distance * 0.35) % 10;
-  const treeOffset = (distance * 0.35) % 8;
-  const lampOffset = (distance * 0.35) % 20;
+  const surfaces = useMemo(() => {
+    const size = 512;
+    const hash = (x: number, y: number, seed: number) => {
+      const value = Math.sin(x * 127.1 + y * 311.7 + seed * 74.7) * 43758.5453;
+      return value - Math.floor(value);
+    };
+    const makeTexture = (canvas: HTMLCanvasElement, isColor: boolean) => {
+      const texture = new THREE.CanvasTexture(canvas);
+      texture.wrapS = THREE.RepeatWrapping;
+      texture.wrapT = THREE.RepeatWrapping;
+      texture.anisotropy = 8;
+      if (isColor) texture.colorSpace = THREE.SRGBColorSpace;
+      return texture;
+    };
+
+    const asphaltCanvas = document.createElement("canvas");
+    const bumpCanvas = document.createElement("canvas");
+    const groundCanvas = document.createElement("canvas");
+    [asphaltCanvas, bumpCanvas, groundCanvas].forEach(canvas => {
+      canvas.width = size;
+      canvas.height = size;
+    });
+    const asphaltContext = asphaltCanvas.getContext("2d");
+    const bumpContext = bumpCanvas.getContext("2d");
+    const groundContext = groundCanvas.getContext("2d");
+    if (!asphaltContext || !bumpContext || !groundContext) {
+      throw new Error("Could not build the highway surface textures");
+    }
+
+    const asphalt = asphaltContext.createImageData(size, size);
+    const bump = bumpContext.createImageData(size, size);
+    const ground = groundContext.createImageData(size, size);
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const index = (y * size + x) * 4;
+        const grain = hash(x, y, 4);
+        const broad = Math.sin(x * 0.018 + Math.sin(y * 0.013) * 2.2) * 0.55
+          + Math.cos(y * 0.025 + Math.sin(x * 0.009)) * 0.45;
+        const asphaltValue = Math.max(42, Math.min(142, 84 + broad * 10 + (grain - 0.5) * 38));
+        asphalt.data[index] = asphaltValue * 1.03;
+        asphalt.data[index + 1] = asphaltValue * 1.02;
+        asphalt.data[index + 2] = asphaltValue * 0.99;
+        asphalt.data[index + 3] = 255;
+
+        const relief = Math.max(28, Math.min(220, 118 + broad * 22 + (grain - 0.5) * 104));
+        bump.data[index] = relief;
+        bump.data[index + 1] = relief;
+        bump.data[index + 2] = relief;
+        bump.data[index + 3] = 255;
+
+        const soilNoise = hash(x, y, 19);
+        const vegetation = Math.sin(x * 0.021 + y * 0.014) * 8 + Math.cos(y * 0.017) * 7;
+        ground.data[index] = Math.max(28, Math.min(110, 54 + vegetation * 0.8 + (soilNoise - 0.5) * 29));
+        ground.data[index + 1] = Math.max(38, Math.min(132, 76 + vegetation + (soilNoise - 0.5) * 39));
+        ground.data[index + 2] = Math.max(22, Math.min(88, 39 + vegetation * 0.45 + (soilNoise - 0.5) * 19));
+        ground.data[index + 3] = 255;
+      }
+    }
+    asphaltContext.putImageData(asphalt, 0, 0);
+    bumpContext.putImageData(bump, 0, 0);
+    groundContext.putImageData(ground, 0, 0);
+
+    const asphaltMap = makeTexture(asphaltCanvas, true);
+    const asphaltBump = makeTexture(bumpCanvas, false);
+    const groundMap = makeTexture(groundCanvas, true);
+    asphaltMap.repeat.set(4, 80);
+    asphaltBump.repeat.copy(asphaltMap.repeat);
+    groundMap.repeat.set(34, 42);
+    return { asphaltMap, asphaltBump, groundMap };
+  }, []);
+
+  const phase = (value: number, length: number) => ((value % length) + length) % length;
+  const dashOffset = phase(distance * 0.35, 10);
+  const sceneryOffset = phase(distance * 0.35, 10);
+  surfaces.asphaltMap.offset.y = phase(distance, 260) / 260;
+  surfaces.asphaltBump.offset.y = surfaces.asphaltMap.offset.y;
+  surfaces.groundMap.offset.y = phase(distance * 0.35, 320) / 320;
+
+  const treeColors = ["#315c3d", "#3b6745", "#496e4a", "#2d5138", "#58764b"];
   return <group>
-    {/* A long road slab with continuously scrolling markings and scenery. */}
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.12, -48]} receiveShadow>
-      <planeGeometry args={[180, 240]} /><meshStandardMaterial color="#315b38" />
+    {/* Textured roadside terrain extends beyond the camera's fog horizon. */}
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.17, -48]} receiveShadow>
+      <planeGeometry args={[280, 340]} />
+      <meshStandardMaterial map={surfaces.groundMap} color="#c2c5ac" roughness={1} />
     </mesh>
-    <mesh position={[0, -0.03, -48]} receiveShadow>
-      <boxGeometry args={[13, 0.12, 240]} /><meshStandardMaterial color="#242a32" roughness={0.96} />
+
+    {/* Asphalt slab and a tiled, rough road surface. */}
+    <mesh position={[0, -0.075, -48]} receiveShadow>
+      <boxGeometry args={[13.25, 0.2, 260]} />
+      <meshStandardMaterial color="#292d30" roughness={0.98} />
     </mesh>
-    <mesh position={[-6.55, 0.05, -48]}><boxGeometry args={[0.22, 0.12, 240]} /><meshStandardMaterial color="#e9e6d8" /></mesh>
-    <mesh position={[6.55, 0.05, -48]}><boxGeometry args={[0.22, 0.12, 240]} /><meshStandardMaterial color="#e9e6d8" /></mesh>
-    {[-2.18, 2.18].map(x => <group key={x}>{Array.from({ length: 22 }, (_, i) =>
-      <mesh key={i} position={[x, 0.055, 6 - i * 10 + dashOffset]}>
-        <boxGeometry args={[0.12, 0.025, 4.4]} /><meshBasicMaterial color="#f3f3ed" />
-      </mesh>)}</group>)}
-    {/* Guard rails and posts scroll towards the player as distance increases. */}
-    {[-7, 7].map(x => <group key={x}>
-      <mesh position={[x, 0.72, -48]}><boxGeometry args={[0.16, 0.16, 240]} /><meshStandardMaterial color="#9aa7b2" metalness={0.65} roughness={0.38} /></mesh>
-      {Array.from({ length: 28 }, (_, i) => <mesh key={i} position={[x, 0.36, 8 - i * 8 + (distance % 8)]}>
-        <boxGeometry args={[0.22, 0.72, 0.2]} /><meshStandardMaterial color="#576471" />
-      </mesh>)}
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.027, -48]} receiveShadow>
+      <planeGeometry args={[13, 260]} />
+      <meshStandardMaterial map={surfaces.asphaltMap} bumpMap={surfaces.asphaltBump} bumpScale={0.035} roughness={0.96} metalness={0.02} />
+    </mesh>
+
+    {/* Concrete shoulders and clean highway edge markings. */}
+    {[-7.12, 7.12].map(x => <group key={x}>
+      <mesh position={[x, -0.018, -48]} receiveShadow>
+        <boxGeometry args={[1.0, 0.14, 260]} />
+        <meshStandardMaterial color="#858987" roughness={0.94} />
+      </mesh>
+      <mesh position={[x < 0 ? -6.48 : 6.48, 0.049, -48]}>
+        <boxGeometry args={[0.13, 0.025, 260]} />
+        <meshStandardMaterial color="#e7e5d8" roughness={0.7} />
+      </mesh>
     </group>)}
-    {/* Trees */}
-    {Array.from({ length: 26 }, (_, i) => [-1, 1].map(side => <group key={`${i}-${side}`} position={[side * (10 + (i % 3) * 1.6), 0, 8 - i * 8 + treeOffset]}>
-      <mesh position={[0, 0.75, 0]}><cylinderGeometry args={[0.18, 0.25, 1.5, 7]} /><meshStandardMaterial color="#765039" /></mesh>
-      <mesh position={[0, 2.15, 0]}><coneGeometry args={[1.15, 2.8, 7]} /><meshStandardMaterial color={i % 2 ? "#347548" : "#28643d"} roughness={0.9} /></mesh>
+
+    {/* Three clearly marked lanes with slightly worn reflective paint. */}
+    {[-2.16, 2.16].map(x => <group key={x}>
+      {Array.from({ length: 26 }, (_, i) =>
+        <mesh key={i} position={[x, 0.052, 7 - i * 10 + dashOffset]}>
+          <boxGeometry args={[0.12, 0.025, 4.6]} />
+          <meshStandardMaterial color="#e6e7df" roughness={0.72} />
+        </mesh>)}
+    </group>)}
+
+    {/* Guard rails, support posts and roadside reflectors. */}
+    {[-1, 1].map(side => <group key={side}>
+      <mesh position={[side * 7.72, 0.72, -48]} castShadow>
+        <boxGeometry args={[0.16, 0.18, 260]} />
+        <meshStandardMaterial color="#a6adb0" metalness={0.72} roughness={0.36} />
+      </mesh>
+      <mesh position={[side * 7.72, 0.48, -48]}>
+        <boxGeometry args={[0.12, 0.09, 260]} />
+        <meshStandardMaterial color="#707b80" metalness={0.64} roughness={0.45} />
+      </mesh>
+      {Array.from({ length: 33 }, (_, i) => <group key={i} position={[side * 7.72, 0, 8 - i * 8 + phase(distance * 0.35, 8)]}>
+        <mesh position={[0, 0.34, 0]} castShadow>
+          <boxGeometry args={[0.2, 0.68, 0.18]} />
+          <meshStandardMaterial color="#697276" metalness={0.42} roughness={0.62} />
+        </mesh>
+        <mesh position={[-side * 0.105, 0.82, 0]}>
+          <boxGeometry args={[0.025, 0.18, 0.34]} />
+          <meshBasicMaterial color={i % 2 ? "#f1e5c6" : "#d36b43"} />
+        </mesh>
+      </group>)}
+    </group>)}
+
+    {/* Low roadside shrubs and rocks make the landscape less repetitive. */}
+    {Array.from({ length: 34 }, (_, i) => [-1, 1].map(side => <group
+      key={`bush-${i}-${side}`}
+      position={[side * (9.8 + (i % 4) * 1.35), 0, 7 - i * 7 + sceneryOffset]}
+      scale={0.72 + (i % 5) * 0.13}
+    >
+      <mesh position={[0, 0.42, 0]} castShadow>
+        <icosahedronGeometry args={[0.82, 1]} />
+        <meshStandardMaterial color={treeColors[(i + 2) % treeColors.length]} roughness={1} />
+      </mesh>
+      <mesh position={[0.46, 0.28, -0.22]} scale={0.7}>
+        <icosahedronGeometry args={[0.72, 1]} />
+        <meshStandardMaterial color={treeColors[i % treeColors.length]} roughness={1} />
+      </mesh>
     </group>))}
-    {/* Repeating overhead street lamps */}
-    {[-8.9, 8.9].map(x => <group key={x}>{Array.from({ length: 12 }, (_, i) =>
-      <group key={i} position={[x, 0, 8 - i * 20 + lampOffset]}>
-        <mesh position={[0, 2.7, 0]}><cylinderGeometry args={[0.07, 0.09, 5.4, 8]} /><meshStandardMaterial color="#596675" /></mesh>
-        <mesh position={[x < 0 ? 0.9 : -0.9, 5.25, 0]}><boxGeometry args={[1.8, 0.12, 0.12]} /><meshStandardMaterial color="#596675" /></mesh>
-        <mesh position={[x < 0 ? 1.55 : -1.55, 5.05, 0]}><boxGeometry args={[0.5, 0.12, 0.35]} /><meshBasicMaterial color="#ffe4a3" /></mesh>
-        <pointLight position={[x < 0 ? 1.55 : -1.55, 4.9, 0]} intensity={0.45} distance={6} color="#ffe4a3" />
-      </group>)}</group>)}
+
+    {Array.from({ length: 24 }, (_, i) => [-1, 1].map(side => <mesh
+      key={`rock-${i}-${side}`}
+      position={[side * (9.2 + (i % 5) * 1.15), 0.12, 5 - i * 10 + sceneryOffset]}
+      rotation={[0.2 * (i % 3), i * 0.7, 0.1]}
+      scale={[0.5 + (i % 3) * 0.16, 0.22 + (i % 2) * 0.12, 0.35 + (i % 4) * 0.1]}
+    >
+      <icosahedronGeometry args={[1, 1]} />
+      <meshStandardMaterial color={i % 2 ? "#77776e" : "#8b8171"} roughness={1} />
+    </mesh>))}
+
+    {/* Varied evergreen trees with layered crowns and natural colour variation. */}
+    {Array.from({ length: 25 }, (_, i) => [-1, 1].map(side => {
+      const size = 0.78 + ((i * 17 + (side + 1) * 9) % 8) * 0.1;
+      const color = treeColors[(i + (side > 0 ? 1 : 3)) % treeColors.length];
+      return <group
+        key={`tree-${i}-${side}`}
+        position={[side * (14 + (i % 4) * 4.4), 0, 9 - i * 10 + sceneryOffset]}
+        scale={[size, size * (1 + (i % 3) * 0.08), size]}
+      >
+        <mesh position={[0, 1.15, 0]} castShadow>
+          <cylinderGeometry args={[0.13, 0.23, 2.3, 7]} />
+          <meshStandardMaterial color="#614632" roughness={1} />
+        </mesh>
+        <mesh position={[0, 2.0, 0]} castShadow>
+          <coneGeometry args={[1.55, 3.2, 9]} />
+          <meshStandardMaterial color={color} roughness={1} />
+        </mesh>
+        <mesh position={[0, 2.95, 0]} castShadow>
+          <coneGeometry args={[1.18, 2.8, 9]} />
+          <meshStandardMaterial color={treeColors[(i + 1) % treeColors.length]} roughness={1} />
+        </mesh>
+        <mesh position={[0, 3.72, 0]} castShadow>
+          <coneGeometry args={[0.78, 2.2, 9]} />
+          <meshStandardMaterial color={color} roughness={1} />
+        </mesh>
+      </group>;
+    }))}
+
+    {/* Distant rolling hills add depth beyond the roadside tree line. */}
+    {Array.from({ length: 7 }, (_, i) => [-1, 1].map(side => <mesh
+      key={`hill-${i}-${side}`}
+      position={[side * (34 + (i % 3) * 9), 5 + (i % 2) * 2, -128 + i * 27]}
+      rotation={[0, side * 0.18, side * 0.08]}
+      castShadow
+    >
+      <coneGeometry args={[18 + (i % 3) * 4, 25 + (i % 2) * 8, 9]} />
+      <meshStandardMaterial color={["#718574", "#637c6a", "#82917a"][i % 3]} roughness={1} />
+    </mesh>))}
   </group>;
 }
 function CarModel({
@@ -101,17 +267,18 @@ function RaceWorld({ racers, traffic, me, distance, mySpeed, myModel }: {
   const camera = useRef<THREE.PerspectiveCamera>(null);
   useFrame((_, dt) => {
     if (!camera.current) return;
-    const target = new THREE.Vector3(me.x * 0.35, 5.1, 10.5);
-    camera.current.position.lerp(target, 1 - Math.exp(-dt * 6));
-    camera.current.lookAt(me.x * 0.1, 0.55, -18);
+    const target = new THREE.Vector3(me.x * 0.34, 3.9, 8.8);
+    camera.current.position.lerp(target, 1 - Math.exp(-dt * 5.5));
+    camera.current.lookAt(me.x * 0.1, 0.62, -27);
   });
   return <>
     <PerspectiveCamera ref={camera} makeDefault position={[0, 5.1, 10.5]} fov={66} />
-    <color attach="background" args={["#8ec9e8"]} />
-    <fog attach="fog" args={["#8ec9e8", 80, 210]} />
-    <hemisphereLight args={["#e9f7ff", "#486b43", 1.2]} />
-    <ambientLight intensity={0.75} />
-    <directionalLight position={[-12, 22, 8]} intensity={2.1} castShadow />
+    <color attach="background" args={["#b8d1dc"]} />
+    <Sky distance={450000} sunPosition={[90, 32, 55]} turbidity={7.5} rayleigh={2.4} mieCoefficient={0.005} mieDirectionalG={0.82} />
+    <fog attach="fog" args={["#b8cbd0", 72, 275]} />
+    <hemisphereLight args={["#e5f1f7", "#43513e", 1.35]} />
+    <ambientLight intensity={0.42} />
+    <directionalLight position={[-18, 28, 12]} intensity={2.6} castShadow shadow-mapSize-width={2048} shadow-mapSize-height={2048} />
     <Road distance={distance} />
     <Suspense fallback={null}>
       {traffic.map(t => <CarModel key={t.id} modelUrl={`/models/${t.model || "sedan.glb"}`} position={[t.x, 0.02, t.z ?? 0]} speed={t.speed} scale={1.05} />)}
@@ -219,6 +386,8 @@ export default function App() {
   const currentDistance = localRacer?.distance || 0;
   const visibleRacers = racers
     .filter(p => p.id !== socket.current?.id && Math.abs(p.distance - currentDistance) < 150)
+    .sort((a, b) => Math.abs(a.distance - currentDistance) - Math.abs(b.distance - currentDistance))
+    .slice(0, 24)
     .map(p => ({ ...p, z: -(p.distance - currentDistance) * 0.35 }));
   const visibleTraffic = (room?.traffic || [])
     .map(t => ({ ...t, z: -(t.distance - currentDistance) * 0.35 }))
@@ -230,13 +399,13 @@ export default function App() {
       <div className="game"><Canvas shadows dpr={[1, 1.5]}><RaceWorld racers={visibleRacers} traffic={visibleTraffic} me={me} distance={currentDistance} mySpeed={speed} myModel={cars[carIndex].model} /></Canvas></div>
       <header className="hud-top">
         <div className="brand small">VELOCITY <b>DISTRICT</b></div>
-        <div className="pill">● {status}</div><div className="pill">ROOM {room?.code}</div>
+        <div className="pill">● {status}</div><div className="pill">ROOM {room?.code}</div><div className="pill">{racers.length} RACERS</div>
         <button onClick={() => setScreen("lobby")}>EXIT RACE</button>
       </header>
       <section className="race-hud">
         <div className="position"><small>POSITION</small><strong>{position}<sup>TH</sup></strong></div>
         <div className="speed"><strong>{speed}</strong><span>KM/H</span><div className="meter"><i style={{ width: `${Math.min(speed / 3.2, 100)}%` }} /></div></div>
-        <div className="race-info"><span>LAP</span><b>{(room?.players.find(p=>p.id===socket.current?.id)?.lap)||1} / 3</b><span>DISTANCE</span><b>{Math.floor(room?.players.find(p=>p.id===socket.current?.id)?.distance || 0)} M</b><span>TRAFFIC</span><b className="nitro">{room?.traffic?.length || 0} HAZARDS</b></div>
+        <div className="race-info"><span>LAP</span><b>{(room?.players.find(p=>p.id===socket.current?.id)?.lap)||1} / 3</b><span>DISTANCE</span><b>{Math.floor(room?.players.find(p=>p.id===socket.current?.id)?.distance || 0)} M</b><span>TRAFFIC</span><b className="nitro">{room?.traffic?.length || 0} HAZARDS</b><span>RACERS</span><b>{racers.length} IN ROOM</b></div>
       </section>
       {countdown !== "" && <div className="countdown">{countdown}</div>}
       {crashInfo && <div className="crash-overlay"><div className="crash-card"><span className="eyebrow">RACE INCIDENT</span><h2>TRAFFIC CRASH</h2><p>{crashInfo}. Your run has ended.</p><button className="primary wide" onClick={() => setScreen("lobby")}>BACK TO LOBBY</button></div></div>}
@@ -252,7 +421,7 @@ export default function App() {
       <div className="lobby-card">
         <div className="eyebrow">MULTIPLAYER SESSION</div><h1>Race lobby<span>.</span></h1>
         <div className="room-code">ROOM CODE <b>{room?.code}</b></div>
-        <p>Share this code with friends. {racers.length}/{room?.maxPlayers || 8} racer slots used.</p>
+        <p>Share this code with friends. <b>{racers.length} racer{racers.length === 1 ? "" : "s"} connected</b> · No fixed room cap. New racers can join until the host starts the race.</p>
         <div className="racers">{racers.map(p => <div className="racer" key={p.id}>
           <span className="avatar" style={{ background: p.color }}>{p.name.slice(0, 1).toUpperCase()}</span>
           <span><b>{p.name}</b><small>{p.car}{p.id === socket.current?.id ? " · YOU" : ""}</small></span>
