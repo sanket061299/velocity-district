@@ -62,6 +62,27 @@ function createRoom(mode = "laps") {
   return room;
 }
 
+function leavePlayer(socket) {
+  const code = players.get(socket.id);
+  const room = code && rooms.get(code);
+  if (!room) return;
+
+  players.delete(socket.id);
+  room.players.delete(socket.id);
+  socket.leave(code);
+
+  if (room.players.size === 0) {
+    if (room.startTimer) clearInterval(room.startTimer);
+    rooms.delete(code);
+    return;
+  }
+
+  if (room.hostId === socket.id) {
+    room.hostId = room.players.keys().next().value || null;
+  }
+  broadcast(room);
+}
+
 function joinRoom(socket, room, details = {}) {
   if (!room.hostId) room.hostId = socket.id;
 
@@ -112,6 +133,11 @@ io.on("connection", socket => {
     let room = [...rooms.values()].find(item => item.mode === "quick" && item.state === "waiting");
     if (!room) room = createRoom("quick");
     joinRoom(socket, room, details);
+  });
+
+  socket.on("room:leave", () => {
+    leavePlayer(socket);
+    socket.emit("room:left");
   });
 
   socket.on("race:rejoin", () => {
@@ -239,23 +265,7 @@ io.on("connection", socket => {
   });
 
   socket.on("disconnect", () => {
-    const code = players.get(socket.id);
-    if (!code) return;
-
-    players.delete(socket.id);
-    const room = rooms.get(code);
-    if (!room) return;
-    room.players.delete(socket.id);
-
-    if (room.players.size === 0) {
-      if (room.startTimer) clearInterval(room.startTimer);
-      rooms.delete(code);
-    } else {
-      if (room.hostId === socket.id) {
-        room.hostId = room.players.keys().next().value || null;
-      }
-      broadcast(room);
-    }
+    leavePlayer(socket);
   });
 });
 
