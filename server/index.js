@@ -18,9 +18,10 @@ const io = new Server(server, {
 
 const rooms = new Map();
 const players = new Map();
-const TICK_MS = 50; // 20 authoritative server updates per second
+const TICK_MS = 50;
 const RACE_LAP_METERS = 1000;
 const TOTAL_LAPS = 3;
+const RACE_DISTANCE_METERS = RACE_LAP_METERS * TOTAL_LAPS;
 
 const clean = (value, max = 18) =>
   String(value || "Racer").replace(/[<>]/g, "").slice(0, max);
@@ -38,14 +39,16 @@ function snapshot(room) {
     }) => ({ id, name, car, color, x, z, heading, speed, lap, distance, finished, place, crashed }))
   };
 }
+
 function broadcast(room) {
   io.to(room.code).emit("room:update", snapshot(room));
 }
+
 function createRoom() {
   const room = {
     code: roomCode(),
     state: "waiting",
-    track: "Neon City",
+    track: "Highway Traffic Run",
     players: new Map(),
     finishOrder: [],
     traffic: [],
@@ -54,6 +57,7 @@ function createRoom() {
   rooms.set(room.code, room);
   return room;
 }
+
 function joinRoom(socket, room, details = {}) {
   const player = {
     id: socket.id,
@@ -69,7 +73,7 @@ function joinRoom(socket, room, details = {}) {
     finished: false,
     crashed: false,
     place: null,
-    input: { throttle: 0, steer: 0, nitro: false }
+    input: { throttle: 0, steer: 0, nitro: false, handbrake: false }
   };
 
   room.players.set(socket.id, player);
@@ -102,8 +106,6 @@ io.on("connection", socket => {
     joinRoom(socket, room, details);
   });
 
-  // Clients submit only controls. Position, speed, distance, laps and finishing
-  // are calculated by the server at a fixed 20 Hz tick below.
   socket.on("player:input", input => {
     const code = players.get(socket.id);
     const room = code && rooms.get(code);
@@ -112,8 +114,10 @@ io.on("connection", socket => {
 
     player.input = {
       throttle: clamp(Number(input?.throttle) || 0, -1, 1),
+      // Positive steering means right; negative steering means left.
       steer: clamp(Number(input?.steer) || 0, -1, 1),
-      nitro: Boolean(input?.nitro)
+      nitro: Boolean(input?.nitro),
+      handbrake: Boolean(input?.handbrake)
     };
   });
 
@@ -138,14 +142,16 @@ io.on("connection", socket => {
       room.startTimer = null;
       room.state = "racing";
       room.finishOrder = [];
-      // Fixed traffic pattern shared by every racer in the room.
+
       const trafficColors = ["#457b9d", "#f4a261", "#9b5de5", "#e9ecef", "#2a9d8f"];
-      room.traffic = Array.from({ length: 12 }, (_, index) => ({
+      // Traffic is distributed over the whole 3 km race and shared by room members.
+      room.traffic = Array.from({ length: 31 }, (_, index) => ({
         id: `traffic-${index}`,
         x: [-3.35, 0, 3.35][(index * 7 + 1) % 3],
-        z: -(11 + index * 7),
+        distance: 75 + index * 95,
         color: trafficColors[index % trafficColors.length]
       }));
+
       for (const player of room.players.values()) {
         player.x = 0;
         player.z = 0;
@@ -156,8 +162,9 @@ io.on("connection", socket => {
         player.finished = false;
         player.crashed = false;
         player.place = null;
-        player.input = { throttle: 0, steer: 0, nitro: false };
+        player.input = { throttle: 0, steer: 0, nitro: false, handbrake: false };
       }
+
       io.to(room.code).emit("race:countdown", "GO!");
       broadcast(room);
     }, 1000);
@@ -181,8 +188,8 @@ io.on("connection", socket => {
   });
 });
 
-// Server-authoritative movement and race progress. Clients receive a fresh room
-// snapshot every 50 ms rather than trusting client-submitted positions.
+// Server-authoritative movement simulation at 20 Hz.
+// The same distance coordinate drives traffic display, collision and race progress.
 setInterval(() => {
   for (const room of rooms.values()) {
     if (room.state !== "racing") continue;
@@ -190,34 +197,41 @@ setInterval(() => {
     for (const player of room.players.values()) {
       if (player.finished) continue;
 
-      const { throttle, steer, nitro } = player.input;
+      const { throttle, steer, nitro, handbrake } = player.input;
       const dt = TICK_MS / 1000;
-      const acceleration = throttle > 0 ? 115 : throttle < 0 ? -180 : -42;
+      const acceleration = throttle > 0 ? 115 : throttle < 0 ? -240 : -34;
       const boost = nitro && throttle > 0 ? 95 : 0;
+      const handbrakeDrag = handbrake ? 150 : 0;
 
-      player.speed = clamp(player.speed + (acceleration + boost) * dt, 0, 320);
-      player.heading += steer * (player.speed / 320) * 1.5 * dt;
-      player.x = clamp(player.x + steer * (0.8 + player.speed / 200) * dt, -5.2, 5.2);
+      // Speed is km/h; convert to m/s only when accumulating distance.
+      player.speed = clamp(player.speed + (acceleration + boost - handbrakeDrag) * dt, 0, 320);
+
+      // A/D and left/right arrows map naturally to left/right screen movement.
+      const steeringRate = 0.55 + player.speed / 320;
+      player.heading = clamp(player.heading + steer * steeringRate * dt * 2.6, -0.75, 0.75);
+      player.x = clamp(player.x + steer * (1.25 + player.speed / 95) * dt, -5.2, 5.2);
       player.distance += (player.speed / 3.6) * dt;
-      // Map distance onto a repeating 900 m highway segment.
-      player.z = -((player.distance * 0.1) % 90);
 
-      // Server-authoritative traffic collision: cars occupy three highway lanes.
-      const hit = room.traffic.find(obstacle =>
-        Math.abs(player.x - obstacle.x) < 1.65 && Math.abs(player.z - obstacle.z) < 3.0
+      const collision = room.traffic.find(obstacle =>
+        Math.abs(player.x - obstacle.x) < 1.7 &&
+        Math.abs(player.distance - obstacle.distance) < 5.0
       );
-      if (hit) {
+
+      if (collision) {
         player.finished = true;
         player.crashed = true;
         player.speed = 0;
         player.place = room.finishOrder.length + 1;
         room.finishOrder.push(player.id);
-        io.to(player.id).emit("race:crashed", { obstacleId: hit.id, distance: Math.floor(player.distance) });
+        io.to(player.id).emit("race:crashed", {
+          obstacleId: collision.id,
+          distance: Math.floor(player.distance)
+        });
         continue;
       }
 
       player.lap = Math.min(TOTAL_LAPS, Math.floor(player.distance / RACE_LAP_METERS) + 1);
-      if (player.distance >= RACE_LAP_METERS * TOTAL_LAPS) {
+      if (player.distance >= RACE_DISTANCE_METERS) {
         player.finished = true;
         player.place = room.finishOrder.length + 1;
         room.finishOrder.push(player.id);
