@@ -10,33 +10,49 @@ const cars = [
   { name: "Nebula X", type: "Hyper", color: "#a78bfa", top: 330 },
   { name: "Nightfall S", type: "Sport", color: "#f5a623", top: 290 }
 ];
-type Racer = { id: string; name: string; car: string; color: string; x: number; z: number; heading: number; speed: number; lap: number; distance: number; finished: boolean; place: number | null };
-type Room = { code: string; state: string; track: string; players: Racer[] };
+type Racer = { id: string; name: string; car: string; color: string; x: number; z: number; heading: number; speed: number; lap: number; distance: number; finished: boolean; crashed?: boolean; place: number | null };
+type TrafficCar = { id: string; x: number; z: number; color: string };
+type Room = { code: string; state: string; track: string; players: Racer[]; traffic: TrafficCar[] };
 type Keys = Record<string, boolean>;
 const serverUrl = import.meta.env.VITE_SERVER_URL || window.location.origin;
 
 function Road() {
   return <group>
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.08, -5]} receiveShadow>
-      <planeGeometry args={[150, 150]} /><meshStandardMaterial color="#171d27" />
+    {/* Endless highway surface and shoulders */}
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.12, -48]} receiveShadow>
+      <planeGeometry args={[180, 240]} /><meshStandardMaterial color="#315b38" />
     </mesh>
-    <mesh position={[0, 0.01, -5]}><boxGeometry args={[12, 0.04, 150]} /><meshStandardMaterial color="#252d3a" /></mesh>
-    {Array.from({ length: 28 }, (_, i) => <mesh key={i} position={[0, 0.05, -i * 5]}>
-      <boxGeometry args={[0.18, 0.04, 2.1]} /><meshBasicMaterial color="#e6e8ed" />
-    </mesh>)}
-    {[-8, 8].map(x => <group key={x}>{Array.from({ length: 13 }, (_, i) =>
-      <group key={i} position={[x, 0, -i * 11]}>
-        <mesh position={[0, 2.3, 0]}><cylinderGeometry args={[0.09, 0.12, 4.6, 8]} /><meshStandardMaterial color="#394555" /></mesh>
-        <mesh position={[0, 4.7, 0]}><boxGeometry args={[0.35, 0.12, 0.35]} /><meshBasicMaterial color="#f9d66b" /></mesh>
-        <pointLight position={[0, 4.5, 0]} intensity={1.2} distance={9} color="#f9d66b" />
-      </group>)}</group>)}
-    {Array.from({ length: 12 }, (_, i) => <group key={i} position={[i % 2 ? 11 : -11, 0, -i * 12 - 5]}>
-      <mesh position={[0, 2.2, 0]}><boxGeometry args={[5, 4.4, 5]} /><meshStandardMaterial color={i % 2 ? "#273447" : "#202b3a"} /></mesh>
-      <mesh position={[0, 4.45, 0]}><boxGeometry args={[5.1, 0.12, 5.1]} /><meshStandardMaterial color="#16b8d4" emissive="#08778b" emissiveIntensity={1.2} /></mesh>
+    <mesh position={[0, -0.03, -48]} receiveShadow>
+      <boxGeometry args={[13, 0.12, 240]} /><meshStandardMaterial color="#242a32" roughness={0.96} />
+    </mesh>
+    <mesh position={[-6.55, 0.05, -48]}><boxGeometry args={[0.22, 0.12, 240]} /><meshStandardMaterial color="#e9e6d8" /></mesh>
+    <mesh position={[6.55, 0.05, -48]}><boxGeometry args={[0.22, 0.12, 240]} /><meshStandardMaterial color="#e9e6d8" /></mesh>
+    {[-2.18, 2.18].map(x => <group key={x}>{Array.from({ length: 24 }, (_, i) =>
+      <mesh key={i} position={[x, 0.055, 4 - i * 10]}>
+        <boxGeometry args={[0.12, 0.025, 4.4]} /><meshBasicMaterial color="#f3f3ed" />
+      </mesh>)}</group>)}
+    {/* Guard rails */}
+    {[-7, 7].map(x => <group key={x}>
+      <mesh position={[x, 0.72, -48]}><boxGeometry args={[0.16, 0.16, 240]} /><meshStandardMaterial color="#9aa7b2" metalness={0.65} roughness={0.38} /></mesh>
+      {Array.from({ length: 30 }, (_, i) => <mesh key={i} position={[x, 0.36, 4 - i * 8]}>
+        <boxGeometry args={[0.22, 0.72, 0.2]} /><meshStandardMaterial color="#576471" />
+      </mesh>)}
     </group>)}
+    {/* Trees, road signs and street lamps add the Traffic Dash highway feel. */}
+    {Array.from({ length: 30 }, (_, i) => [-1, 1].map(side => <group key={`${i}-${side}`} position={[side * (10 + (i % 3) * 1.6), 0, 8 - i * 8]}>
+      <mesh position={[0, 0.75, 0]}><cylinderGeometry args={[0.18, 0.25, 1.5, 7]} /><meshStandardMaterial color="#765039" /></mesh>
+      <mesh position={[0, 2.15, 0]}><coneGeometry args={[1.15, 2.8, 7]} /><meshStandardMaterial color={i % 2 ? "#347548" : "#28643d"} roughness={0.9} /></mesh>
+      <mesh position={[side * -1.1, 3.15, 0]}><sphereGeometry args={[0.08, 6, 6]} /><meshBasicMaterial color="#fff3bd" /></mesh>
+    </group>))}
+    {[-8.9, 8.9].map(x => <group key={x}>{Array.from({ length: 15 }, (_, i) =>
+      <group key={i} position={[x, 0, 5 - i * 16]}>
+        <mesh position={[0, 2.7, 0]}><cylinderGeometry args={[0.07, 0.09, 5.4, 8]} /><meshStandardMaterial color="#596675" /></mesh>
+        <mesh position={[x < 0 ? 0.9 : -0.9, 5.25, 0]}><boxGeometry args={[1.8, 0.12, 0.12]} /><meshStandardMaterial color="#596675" /></mesh>
+        <mesh position={[x < 0 ? 1.55 : -1.55, 5.05, 0]}><boxGeometry args={[0.5, 0.12, 0.35]} /><meshBasicMaterial color="#ffe4a3" /></mesh>
+        <pointLight position={[x < 0 ? 1.55 : -1.55, 4.9, 0]} intensity={0.5} distance={6} color="#ffe4a3" />
+      </group>)}</group>)}
   </group>;
 }
-
 function Car({ position, color, heading = 0 }: { position: [number, number, number]; color: string; heading?: number }) {
   return <group position={position} rotation={[0, heading, 0]}>
     <mesh position={[0, 0.58, 0]} castShadow><boxGeometry args={[1.35, 0.48, 2.65]} /><meshStandardMaterial color={color} metalness={0.75} roughness={0.23} /></mesh>
@@ -49,26 +65,26 @@ function Car({ position, color, heading = 0 }: { position: [number, number, numb
   </group>;
 }
 
-function RaceWorld({ racers, me }: { racers: Racer[]; me: { x: number; z: number; heading: number } }) {
+function RaceWorld({ racers, traffic, me }: { racers: Racer[]; traffic: TrafficCar[]; me: { x: number; z: number; heading: number } }) {
   const camera = useRef<THREE.PerspectiveCamera>(null);
   useFrame((_, dt) => {
     if (!camera.current) return;
-    const target = new THREE.Vector3(me.x, 5, me.z + 9);
+    const target = new THREE.Vector3(me.x, 5.4, me.z + 10.5);
     camera.current.position.lerp(target, 1 - Math.pow(0.001, dt));
-    camera.current.lookAt(me.x, 0, me.z - 3);
+    camera.current.lookAt(me.x, 0.65, me.z - 7);
   });
   return <>
-    <PerspectiveCamera ref={camera} makeDefault position={[0, 5, 9]} fov={68} />
-    <color attach="background" args={["#080d18"]} />
-    <fog attach="fog" args={["#080d18", 35, 100]} />
-    <ambientLight intensity={0.65} />
-    <directionalLight position={[8, 14, 5]} intensity={1.6} castShadow />
-    <Stars radius={90} depth={35} count={800} factor={3} fade />
+    <PerspectiveCamera ref={camera} makeDefault position={[0, 5.4, 10.5]} fov={66} />
+    <color attach="background" args={["#8ec9e8"]} />
+    <fog attach="fog" args={["#8ec9e8", 80, 210]} />
+    <hemisphereLight args={["#e9f7ff", "#486b43", 1.2]} />
+    <ambientLight intensity={0.55} />
+    <directionalLight position={[-12, 22, 8]} intensity={2.1} castShadow />
     <Road />
+    {traffic.map(t => <Car key={t.id} position={[t.x, 0.04, t.z]} color={t.color} />)}
     {racers.map(r => <Car key={r.id} position={[r.x, 0.05, r.z]} heading={r.heading} color={r.color} />)}
   </>;
 }
-
 export default function App() {
   const [name, setName] = useState("Racer");
   const [carIndex, setCarIndex] = useState(0);
@@ -78,7 +94,7 @@ export default function App() {
   const [status, setStatus] = useState("Connecting");
   const [countdown, setCountdown] = useState<number | string>("");
   const [position, setPosition] = useState(1);
-  const [speed, setSpeed] = useState(0);
+  const [speed, setSpeed] = useState(0);\n  const [crashInfo, setCrashInfo] = useState<string | null>(null);
   const [muted, setMuted] = useState(false);
   const [me, setMe] = useState({ x: 0, z: 0, heading: 0 });
   const socket = useRef<Socket | null>(null);
@@ -97,7 +113,7 @@ export default function App() {
       setCountdown(value);
       if (value === "GO!") window.setTimeout(() => setCountdown(""), 900);
     });
-    s.on("race:finished", (result: { place: number }) => window.alert(`Race finished! Position: ${result.place}`));
+    s.on("race:finished", (result: { place: number }) => window.alert(`Race finished! Position: ${result.place}`));\n    s.on("race:crashed", (result: { distance: number }) => { setCrashInfo(`Traffic collision at ${result.distance} m`); });
     s.connect();
     return () => { s.disconnect(); };
   }, []);
@@ -110,7 +126,7 @@ export default function App() {
     if (mode === "join") s.emit("room:join", { ...details, code: code.trim().toUpperCase() });
     if (mode === "quick") s.emit("room:quick", details);
   };
-  const start = () => socket.current?.emit("race:start");
+  const start = () => { setCrashInfo(null); socket.current?.emit("race:start"); };
 
   useEffect(() => {
     if (screen !== "race") return;
@@ -147,13 +163,13 @@ export default function App() {
       const sorted = [...room.players].sort((a, b) => b.z - a.z);
       setPosition(sorted.findIndex(p => p.id === mine.id) + 1);
     }
-    if (room.state === "racing" || room.state === "countdown") setScreen("race");
+    if (room.state === "racing" || room.state === "countdown" || room.state === "finished") setScreen("race");\n    const meNow = room.players.find(p => p.id === socket.current?.id);\n    if (meNow && !meNow.crashed) setCrashInfo(null);
   }, [room]);
 
   const racers = room?.players || [];
   return <main className="app">
     {screen === "race" ? <>
-      <div className="game"><Canvas shadows dpr={[1, 1.5]}><RaceWorld racers={racers} me={me} /></Canvas></div>
+      <div className="game"><Canvas shadows dpr={[1, 1.5]}><RaceWorld racers={racers} traffic={room?.traffic || []} me={me} /></Canvas></div>
       <header className="hud-top">
         <div className="brand small">VELOCITY <b>DISTRICT</b></div>
         <div className="pill">● {status}</div><div className="pill">ROOM {room?.code}</div>
@@ -162,9 +178,9 @@ export default function App() {
       <section className="race-hud">
         <div className="position"><small>POSITION</small><strong>{position}<sup>TH</sup></strong></div>
         <div className="speed"><strong>{speed}</strong><span>KM/H</span><div className="meter"><i style={{ width: `${Math.min(speed / 3.2, 100)}%` }} /></div></div>
-        <div className="race-info"><span>LAP</span><b>{(room?.players.find(p=>p.id===socket.current?.id)?.lap)||1} / 3</b><span>NITRO</span><b className="nitro">READY ▰▰▰</b></div>
+        <div className="race-info"><span>LAP</span><b>{(room?.players.find(p=>p.id===socket.current?.id)?.lap)||1} / 3</b><span>DISTANCE</span><b>{Math.floor(room?.players.find(p=>p.id===socket.current?.id)?.distance || 0)} M</b><span>TRAFFIC</span><b className="nitro">{room?.traffic?.length || 0} HAZARDS</b></div>
       </section>
-      {countdown !== "" && <div className="countdown">{countdown}</div>}
+      {countdown !== "" && <div className="countdown">{countdown}</div>}\n      {crashInfo && <div className="crash-overlay"><div className="crash-card"><span className="eyebrow">RACE INCIDENT</span><h2>TRAFFIC CRASH</h2><p>{crashInfo}. Your run has ended.</p><button className="primary wide" onClick={() => setScreen("lobby")}>BACK TO LOBBY</button></div></div>}
       <div className="controls-hint">WASD / ARROWS · SHIFT NITRO · SPACE HANDBRAKE</div>
       <div className="touch">
         <button onTouchStart={() => keys.current.arrowup = true} onTouchEnd={() => keys.current.arrowup = false}>▲</button>
@@ -189,8 +205,8 @@ export default function App() {
     </div> : <div className="menu">
       <header><div className="brand">VELOCITY <b>DISTRICT</b></div><div className="pill">● ONLINE STREET RACING</div></header>
       <div className="hero">
-        <div className="eyebrow">THE CITY IS YOURS · SEASON 01</div>
-        <h1>OWN THE<br /><i>STREETS.</i></h1><p>Build your legend. Push the limits. Leave them behind.</p>
+        <div className="eyebrow">HIGHWAY TRAFFIC RUN · ONLINE SEASON 01</div>
+        <h1>DODGE THE<br /><i>TRAFFIC.</i></h1><p>Race the highway, weave through traffic and survive the pack.</p>
         <div className="car-show">
           <div className="car-art" style={{ "--car": cars[carIndex].color } as React.CSSProperties}>
             <div className="car-roof" /><div className="car-body" /><div className="wheel w1" /><div className="wheel w2" />
@@ -216,7 +232,7 @@ export default function App() {
         <div className="audio-row"><span>GAME AUDIO</span><button onClick={() => setMuted(!muted)}>{muted ? "UNMUTE" : "MUTE"}</button></div>
         <div className="connection">{status === "Connected" ? "● SERVER CONNECTED" : "○ CONNECTING TO SERVER"}</div>
       </aside>
-      <footer><span>© 2026 VELOCITY DISTRICT</span><span>WASD TO DRIVE · SHIFT FOR NITRO</span></footer>
+      <footer><span>© 2026 VELOCITY DISTRICT</span><span>WASD TO DRIVE · DODGE TRAFFIC · SHIFT FOR NITRO</span></footer>
     </div>}
   </main>;
 }
