@@ -10,7 +10,7 @@ const cars = [
   { name: "Nebula X", type: "Hyper", color: "#a78bfa", top: 330 },
   { name: "Nightfall S", type: "Sport", color: "#f5a623", top: 290 }
 ];
-type Racer = { id: string; name: string; car: string; color: string; x: number; z: number; heading: number; speed: number; finished: boolean; place: number | null };
+type Racer = { id: string; name: string; car: string; color: string; x: number; z: number; heading: number; speed: number; lap: number; distance: number; finished: boolean; place: number | null };
 type Room = { code: string; state: string; track: string; players: Racer[] };
 type Keys = Record<string, boolean>;
 const serverUrl = import.meta.env.VITE_SERVER_URL || window.location.origin;
