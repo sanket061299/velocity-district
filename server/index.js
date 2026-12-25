@@ -155,8 +155,11 @@ io.on("connection", socket => {
         color: trafficColors[index % trafficColors.length]
       }));
 
+      const startingGrid = [0, -3.15, 3.15, -1.6, 1.6, -4.6, 4.6, 0];
+      let gridIndex = 0;
       for (const player of room.players.values()) {
-        player.x = 0;
+        player.x = startingGrid[gridIndex % startingGrid.length];
+        gridIndex += 1;
         player.z = 0;
         player.heading = 0;
         player.speed = 0;
