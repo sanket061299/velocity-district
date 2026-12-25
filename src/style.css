@@ -43,3 +43,53 @@ footer{position:absolute;bottom:24px;left:5.5vw;right:5.5vw;display:flex;justify
 .car-preview-canvas canvas{display:block;width:100%;height:100%;background:transparent}
 .car-label,.car-picker{z-index:2}
 .touch button{touch-action:none;user-select:none;-webkit-user-select:none}
+
+
+/* Touch-first racing controls and compact mobile race HUD */
+.mobile-controls{display:none}
+@media(max-width:800px){
+  .controls-hint{display:none}
+  .hud-top{top:10px;left:10px;right:10px;display:flex;flex-wrap:wrap;justify-content:flex-start;gap:5px}
+  .hud-top .brand{font-size:13px;margin-right:auto}
+  .hud-top .pill{font-size:7px;letter-spacing:.8px;padding:6px 8px}
+  .hud-top button{padding:7px 8px;font-size:7px;letter-spacing:.6px}
+  .race-hud{top:67px;bottom:auto;left:10px;right:10px;gap:5px;align-items:flex-start;justify-content:space-between}
+  .position,.speed,.race-info{padding:7px 9px}
+  .position small,.race-info span{font-size:7px;letter-spacing:1px}
+  .position strong{font-size:30px}
+  .speed strong{font-size:34px}
+  .speed span{font-size:8px;margin-left:3px}
+  .meter{width:66px;height:3px;margin-top:4px}
+  .race-info{font-size:8px;gap:4px 8px}
+  .mobile-controls{position:fixed;z-index:9;left:14px;right:14px;bottom:max(14px,env(safe-area-inset-bottom));display:flex;align-items:flex-end;justify-content:space-between;pointer-events:none}
+  .touch-steering,.touch-pedals{pointer-events:auto}
+  .touch-caption{display:block;margin:0 0 7px 3px;color:#d5dfec;font-size:8px;font-weight:800;letter-spacing:1.8px;text-shadow:0 1px 5px #000}
+  .steering-buttons{display:flex;gap:8px}
+  .touch-pedals{display:flex;align-items:flex-end;gap:8px}
+  .touch-go-stack{display:flex;flex-direction:column;align-items:stretch;gap:7px}
+  .touch-control{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;border:1px solid #8294a9;background:linear-gradient(160deg,#24364dcc,#0b1424eF);color:#fff;border-radius:15px;box-shadow:0 8px 22px #0008,inset 0 1px 0 #ffffff22;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none; -webkit-tap-highlight-color:transparent;padding:7px 5px;font:800 10px Inter;letter-spacing:.8px}
+  .touch-control span{font-size:23px;line-height:1}
+  .touch-control small{font-size:8px;font-weight:800;letter-spacing:1px}
+  .touch-control:active{background:linear-gradient(160deg,#e83d55,#9f2034);border-color:#ff8292;transform:translateY(1px);box-shadow:0 3px 12px #e83d5555}
+  .steer-control{width:62px;height:76px}
+  .brake-control{width:60px;height:82px;background:linear-gradient(160deg,#66313cdd,#27141beF)}
+  .gas-control{width:76px;height:102px;background:linear-gradient(160deg,#1d6b62dd,#102d31ef);border-color:#62c9b5}
+  .gas-control span{font-size:27px}
+  .nitro-control{width:76px;height:40px;border-radius:12px;background:linear-gradient(160deg,#185c83dd,#10263bef);border-color:#52b8e8}
+  .nitro-control span{font-size:15px}
+}
+@media(max-width:380px){
+  .mobile-controls{left:10px;right:10px}
+  .steering-buttons{gap:5px}
+  .steer-control{width:54px;height:68px}
+  .touch-pedals{gap:6px}
+  .brake-control{width:50px;height:74px}
+  .gas-control{width:64px;height:94px}
+  .nitro-control{width:64px;height:38px}
+  .race-hud{top:72px}
+  .race-info{gap:4px 5px;padding:7px}
+}
+@media(hover:none) and (pointer:coarse){
+  .mobile-controls{display:flex}
+  .controls-hint{display:none}
+}
