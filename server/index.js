@@ -147,7 +147,7 @@ io.on("connection", socket => {
       // Traffic is distributed over the whole 3 km race and shared by room members.
       room.traffic = Array.from({ length: 31 }, (_, index) => ({
         id: `traffic-${index}`,
-        x: [-3.35, 0, 3.35][(index * 7 + 1) % 3],
+        x: [-3.35, 0, 3.35][(index * 7) % 3],
         distance: 75 + index * 95,
         color: trafficColors[index % trafficColors.length]
       }));
