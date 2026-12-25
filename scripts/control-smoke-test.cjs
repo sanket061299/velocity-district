@@ -141,6 +141,44 @@ async function main() {
     clearInterval(inputTimer);
     controls({ throttle: 0, steer: 0, nitro: false, handbrake: false });
   }
+
+  // Quick Match is a separate endless survival room with no lap counter or 3-lap finish.
+  const quickSocket = io(url, { timeout: 7000, reconnection: false });
+  peers.push(quickSocket);
+  await connect(quickSocket);
+  let quickRoom = null;
+  quickSocket.on("room:update", update => { quickRoom = update; });
+  quickSocket.emit("room:quick", { name: "QuickTest", car: "Apex R", color: "#ed3348" });
+  await waitFor(() => quickRoom?.players?.some(player => player.id === quickSocket.id), 5000, "quick match room creation");
+  assert.equal(quickRoom.mode, "quick", "Quick Match must create or join a quick-mode room");
+  quickSocket.emit("race:start");
+  await waitFor(() => quickRoom?.state === "racing", 7000, "quick race countdown");
+  const quickPlayer = () => quickRoom?.players?.find(player => player.id === quickSocket.id);
+  await waitFor(() => quickPlayer()?.lap === 0, 2000, "lap-free quick race state");
+  console.log("PASS quick match: mode is endless and lap counter is disabled.");
+
+  // Move to the far-right edge, clear of the three traffic lanes, and pass the old 3 km finish.
+  let quickInput = { throttle: 1, steer: 1, nitro: true, handbrake: false };
+  const quickInputTimer = setInterval(() => quickSocket.emit("player:input", quickInput), 50);
+  try {
+    await waitFor(() => {
+      const player = quickPlayer();
+      if (player && player.x >= 5.05) {
+        quickInput = { throttle: 1, steer: 0, nitro: true, handbrake: false };
+        return player;
+      }
+      return null;
+    }, 5000, "moving away from traffic lanes");
+    const endlessRun = await waitFor(() => {
+      const player = quickPlayer();
+      return player && player.distance > 3050 && !player.finished && quickRoom?.state === "racing" ? player : null;
+    }, 60000, "quick race continuing beyond the old three-lap distance");
+    assert.equal(endlessRun.lap, 0);
+    console.log(`PASS endless quick race: still active at ${Math.floor(endlessRun.distance)} m with no lap finish.`);
+  } finally {
+    clearInterval(quickInputTimer);
+    quickSocket.emit("player:input", { throttle: 0, steer: 0, nitro: false, handbrake: false });
+  }
 }
 
 main().catch(error => {
