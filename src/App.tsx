@@ -255,11 +255,10 @@ function CarModel({
     <primitive object={instance} />
   </group>;
 }
-function RaceWorld({ racers, traffic, me, distance, mySpeed, myModel }: {
+function RaceWorld({ racers, traffic, me, mySpeed, myModel, distanceRef }: {
   racers: Racer[];
   traffic: TrafficCar[];
   me: { x: number; z: number; heading: number };
-  distance: number;
   mySpeed: number;
   myModel: string;
   distanceRef: React.MutableRefObject<number>;
