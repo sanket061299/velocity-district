@@ -79,6 +79,7 @@ function joinRoom(socket, room, details = {}) {
     finished: false,
     crashed: false,
     place: null,
+    invulnerableUntil: 0,
     input: { throttle: 0, steer: 0, nitro: false, handbrake: false }
   };
 
@@ -111,6 +112,52 @@ io.on("connection", socket => {
     let room = [...rooms.values()].find(item => item.mode === "quick" && item.state === "waiting");
     if (!room) room = createRoom("quick");
     joinRoom(socket, room, details);
+  });
+
+  socket.on("race:rejoin", () => {
+    const code = players.get(socket.id);
+    const room = code && rooms.get(code);
+    const player = room?.players.get(socket.id);
+    if (!room || !player) return;
+    if (room.mode !== "quick" || !["racing", "finished"].includes(room.state)) {
+      return socket.emit("room:error", "Rejoining is only available for an active Quick Match.");
+    }
+    if (!player.crashed && !player.finished) {
+      return socket.emit("room:error", "Your racer is already active in this race.");
+    }
+
+    let furthestDistance = 0;
+    for (const racer of room.players.values()) {
+      if (racer.id !== player.id && racer.distance > furthestDistance) furthestDistance = racer.distance;
+    }
+    const spawnDistance = furthestDistance + 28;
+    const lanes = [-3.35, 0, 3.35];
+    const safestLane = lanes
+      .map(lane => ({
+        lane,
+        nearbyTraffic: room.traffic.filter(car =>
+          Math.abs(car.x - lane) < 1.8 &&
+          Math.abs(car.distance - spawnDistance) < 32
+        ).length
+      }))
+      .sort((a, b) => a.nearbyTraffic - b.nearbyTraffic)[0].lane;
+
+    player.x = safestLane;
+    player.z = 0;
+    player.heading = 0;
+    player.speed = 0;
+    player.distance = spawnDistance;
+    player.lap = 0;
+    player.finished = false;
+    player.crashed = false;
+    player.place = null;
+    player.invulnerableUntil = Date.now() + 5000;
+    player.input = { throttle: 0, steer: 0, nitro: false, handbrake: false };
+
+    room.finishOrder = room.finishOrder.filter(id => id !== player.id);
+    room.state = "racing";
+    socket.emit("race:rejoined", { distance: Math.floor(spawnDistance), protectionMs: 5000 });
+    broadcast(room);
   });
 
   socket.on("player:input", input => {
@@ -182,6 +229,7 @@ io.on("connection", socket => {
         player.finished = false;
         player.crashed = false;
         player.place = null;
+        player.invulnerableUntil = 0;
         player.input = { throttle: 0, steer: 0, nitro: false, handbrake: false };
       }
 
@@ -263,10 +311,12 @@ setInterval(() => {
       player.x = clamp(player.x + steer * lateralSpeed * steeringRate * dt, -5.2, 5.2);
       player.distance += (player.speed / 3.6) * dt;
 
-      const collision = room.traffic.find(obstacle =>
-        Math.abs(player.x - obstacle.x) < 1.7 &&
-        Math.abs(player.distance - obstacle.distance) < 5.0
-      );
+      const collision = Date.now() >= player.invulnerableUntil
+        ? room.traffic.find(obstacle =>
+          Math.abs(player.x - obstacle.x) < 1.7 &&
+          Math.abs(player.distance - obstacle.distance) < 5.0
+        )
+        : null;
 
       if (collision) {
         player.finished = true;
