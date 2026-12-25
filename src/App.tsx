@@ -209,7 +209,7 @@ export default function App() {
         <button className="primary wide" onClick={() => enter("quick")}>QUICK MATCH <span>→</span></button>
         <div className="split">
           <button className="secondary" onClick={() => enter("create")}>CREATE ROOM</button>
-          <button className="secondary" onClick={() => setScreen("lobby")}>JOIN ROOM</button>
+          <button className="secondary" onClick={() => enter("join")}>JOIN ROOM</button>
         </div>
         <input className="code-input" placeholder="ENTER ROOM CODE" value={code} onChange={e => setCode(e.target.value.toUpperCase())} />
         <button className="ghost wide" onClick={() => enter("join")}>JOIN WITH CODE</button>
