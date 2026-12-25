@@ -145,10 +145,13 @@ io.on("connection", socket => {
 
       const trafficColors = ["#457b9d", "#f4a261", "#9b5de5", "#e9ecef", "#2a9d8f"];
       // Traffic is distributed over the whole 3 km race and shared by room members.
+      const trafficModels = ["sedan.glb", "sedan_sports.glb", "hatchback_sports.glb", "suv_luxury.glb", "race.glb"];
       room.traffic = Array.from({ length: 31 }, (_, index) => ({
         id: `traffic-${index}`,
         x: [-3.35, 0, 3.35][(index * 7) % 3],
-        distance: 75 + index * 95,
+        distance: 85 + index * 92,
+        speed: 58 + ((index * 17) % 58),
+        model: trafficModels[index % trafficModels.length],
         color: trafficColors[index % trafficColors.length]
       }));
 
