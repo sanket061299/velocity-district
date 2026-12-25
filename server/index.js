@@ -345,8 +345,12 @@ setInterval(() => {
       }
     }
 
-    if ([...room.players.values()].every(player => player.finished)) {
+    if (room.players.size > 0 && [...room.players.values()].every(player => player.finished)) {
       room.state = "finished";
+      // Send the terminal state reliably; the regular position snapshots are volatile
+      // and may otherwise be skipped when the room stops simulating on this same tick.
+      broadcast(room);
+      continue;
     }
     // Keep small rooms responsive while reducing snapshot bandwidth as rooms grow.
     const snapshotEveryTicks = room.players.size > 64 ? 6
