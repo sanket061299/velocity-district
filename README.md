@@ -52,8 +52,9 @@ For a remote server, set `VITE_SERVER_URL` before building the client.
 - S / Down: brake
 - A / Left: steer left
 - D / Right: steer right
+- Space: handbrake
 - Shift: nitro boost
-- On mobile: hold the left or right touch controls
+- On mobile: hold the on-screen accelerator, brake and steering controls
 
 ## Docker image
 ```bash
@@ -68,3 +69,11 @@ This is a game prototype, not a production AAA racing title. Car and environment
 
 ## Tests
 A GitHub Actions workflow builds the Docker image, starts a test container, and checks the health endpoint, frontend response and Socket.IO handshake on every push to `main`.
+## Movement and controls validation
+The server simulates movement at a fixed 20 Hz tick. Client inputs are sampled every 50 ms. The player car is rendered in a chase-camera view while lane markings, roadside scenery and traffic are offset using the same race-distance coordinate. The `scripts/control-smoke-test.cjs` test connects to a real Socket.IO room and verifies acceleration, right steering, left steering and braking in the running container.
+
+After pulling updates, rebuild the container so Docker uses the latest code:
+```bash
+git pull origin main
+docker compose up -d --build
+```
