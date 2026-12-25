@@ -14,7 +14,7 @@ type Racer = { id: string; name: string; car: string; color: string; x: number; 
 type TrafficCar = { id: string; x: number; distance: number; color: string; z?: number };
 type Room = { code: string; state: string; track: string; players: Racer[]; traffic: TrafficCar[] };
 type Keys = Record<string, boolean>;
-const serverUrl = import.meta.env.VITE_SERVER_URL || window.location.origin;
+const serverUrl = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? "http://localhost:3001" : window.location.origin);
 
 function Road({ distance }: { distance: number }) {
   const dashOffset = (distance * 0.35) % 10;
@@ -168,7 +168,6 @@ export default function App() {
 
   useEffect(() => {
     if (screen !== "race") return;
-    let frame = 0;
     const tick = () => {
       const k = keys.current;
       const throttle = (k.w || k.arrowup ? 1 : 0) - (k.s || k.arrowdown ? 1 : 0);
