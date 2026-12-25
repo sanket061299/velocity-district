@@ -16,6 +16,79 @@ type Room = { code: string; hostId: string; mode: "quick" | "laps"; state: strin
 type Keys = Record<string, boolean>;
 const serverUrl = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? "http://localhost:3001" : window.location.origin);
 
+type GameAudio = {
+  context: AudioContext;
+  master: GainNode;
+  engineGain: GainNode;
+  engineTone: OscillatorNode;
+  engineHarmonic: OscillatorNode;
+  sequencer: number;
+};
+
+function createGameAudio(muted: boolean): GameAudio {
+  const context = new window.AudioContext();
+  const master = context.createGain();
+  master.gain.value = muted ? 0 : 0.72;
+  master.connect(context.destination);
+
+  const musicGain = context.createGain();
+  musicGain.gain.value = 0.24;
+  musicGain.connect(master);
+
+  const engineFilter = context.createBiquadFilter();
+  engineFilter.type = "lowpass";
+  engineFilter.frequency.value = 520;
+  engineFilter.connect(master);
+  const engineGain = context.createGain();
+  engineGain.gain.value = 0;
+  engineGain.connect(engineFilter);
+
+  const engineTone = context.createOscillator();
+  engineTone.type = "sawtooth";
+  engineTone.frequency.value = 68;
+  engineTone.connect(engineGain);
+  engineTone.start();
+
+  const engineHarmonic = context.createOscillator();
+  engineHarmonic.type = "triangle";
+  engineHarmonic.frequency.value = 136;
+  const harmonicGain = context.createGain();
+  harmonicGain.gain.value = 0.28;
+  engineHarmonic.connect(harmonicGain);
+  harmonicGain.connect(engineGain);
+  engineHarmonic.start();
+
+  // Original synthwave-style racing loop generated locally with Web Audio.
+  const melody = [523.25, 659.25, 783.99, 659.25, 587.33, 698.46, 880, 698.46,
+    523.25, 659.25, 783.99, 987.77, 880, 783.99, 698.46, 587.33];
+  const bass = [65.41, 65.41, 98, 98, 73.42, 73.42, 110, 110];
+  let step = 0;
+  const playTone = (frequency: number, duration: number, volume: number, wave: OscillatorType) => {
+    const now = context.currentTime;
+    const oscillator = context.createOscillator();
+    const envelope = context.createGain();
+    oscillator.type = wave;
+    oscillator.frequency.setValueAtTime(frequency, now);
+    envelope.gain.setValueAtTime(0.0001, now);
+    envelope.gain.exponentialRampToValueAtTime(volume, now + 0.018);
+    envelope.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    oscillator.connect(envelope);
+    envelope.connect(musicGain);
+    oscillator.start(now);
+    oscillator.stop(now + duration + 0.03);
+  };
+  const sequencer = window.setInterval(() => {
+    if (context.state !== "running" || master.gain.value < 0.001) return;
+    const beat = step % 16;
+    if (beat % 2 === 0) playTone(melody[beat], 0.19, 0.035, "triangle");
+    if (beat % 4 === 0) playTone(bass[Math.floor(beat / 2) % bass.length], 0.38, 0.055, "sawtooth");
+    if (beat % 4 === 0) playTone(105, 0.12, 0.045, "sine");
+    step += 1;
+  }, 220);
+
+  return { context, master, engineGain, engineTone, engineHarmonic, sequencer };
+}
+
 const Road = React.memo(function Road({ distanceRef }: { distanceRef: React.MutableRefObject<number> }) {
   const surfaces = useMemo(() => {
     const size = 256;
@@ -304,6 +377,24 @@ export default function App() {
   const [me, setMe] = useState({ x: 0, z: 0, heading: 0 });
   const socket = useRef<Socket | null>(null);
   const keys = useRef<Keys>({});
+  const audioRef = useRef<GameAudio | null>(null);
+
+  const ensureAudio = (forceUnmute = false) => {
+    if (!audioRef.current) audioRef.current = createGameAudio(muted && !forceUnmute);
+    const engine = audioRef.current;
+    if (engine.context.state === "suspended") void engine.context.resume();
+    if (forceUnmute) engine.master.gain.setTargetAtTime(0.72, engine.context.currentTime, 0.08);
+    return engine;
+  };
+
+  const toggleAudio = () => {
+    const nextMuted = !muted;
+    setMuted(nextMuted);
+    const engine = audioRef.current || (!nextMuted ? ensureAudio(true) : null);
+    if (engine) {
+      engine.master.gain.setTargetAtTime(nextMuted ? 0 : 0.72, engine.context.currentTime, 0.08);
+    }
+  };
 
   useEffect(() => {
     const s = io(serverUrl, { autoConnect: false });
@@ -320,13 +411,44 @@ export default function App() {
     });
     s.on("race:finished", (result: { place: number }) => window.alert(`Race finished! Position: ${result.place}`));
     s.on("race:crashed", (result: { distance: number }) => { setCrashInfo(`Traffic collision at ${result.distance} m`); });
+    s.on("race:rejoined", () => {
+      setCrashInfo(null);
+      setScreen("race");
+      setCountdown("GO!");
+      window.setTimeout(() => setCountdown(""), 700);
+    });
     s.connect();
     return () => { s.disconnect(); };
   }, []);
 
+  useEffect(() => () => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    window.clearInterval(audio.sequencer);
+    audio.engineTone.stop();
+    audio.engineHarmonic.stop();
+    void audio.context.close();
+  }, []);
+
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio) return;
+    const now = audio.context.currentTime;
+    audio.engineTone.frequency.setTargetAtTime(68 + speed * 1.8, now, 0.12);
+    audio.engineHarmonic.frequency.setTargetAtTime(136 + speed * 3.5, now, 0.12);
+    const engineVolume = !muted && screen === "race" ? 0.035 + Math.min(speed, 240) * 0.00028 : 0;
+    audio.engineGain.gain.setTargetAtTime(engineVolume, now, 0.16);
+  }, [speed, screen, muted]);
+
+  const rejoinQuickRace = () => {
+    if (room?.mode !== "quick" || !localRacer?.crashed) return;
+    socket.current?.emit("race:rejoin");
+  };
+
   const enter = (mode: "create" | "join" | "quick") => {
     const s = socket.current;
     if (!s?.connected) { window.alert("The game server is not connected yet."); return; }
+    if (!muted) ensureAudio();
     const details = { name, car: cars[carIndex].name, color: cars[carIndex].color };
     if (mode === "create") s.emit("room:create", details);
     if (mode === "join") s.emit("room:join", { ...details, code: code.trim().toUpperCase() });
@@ -417,7 +539,7 @@ export default function App() {
         </div>
       </section>
       {countdown !== "" && <div className="countdown">{countdown}</div>}
-      {crashInfo && <div className="crash-overlay"><div className="crash-card"><span className="eyebrow">RACE INCIDENT</span><h2>TRAFFIC CRASH</h2><p>{crashInfo}. Your run has ended.</p><button className="primary wide" onClick={() => setScreen("lobby")}>BACK TO LOBBY</button></div></div>}
+      {crashInfo && <div className="crash-overlay"><div className="crash-card"><span className="eyebrow">RACE INCIDENT</span><h2>TRAFFIC CRASH</h2><p>{crashInfo}. Your run has ended.</p>{room?.mode === "quick" && <button className="primary wide" onClick={rejoinQuickRace}>REJOIN QUICK RACE</button>}<button className="ghost wide" onClick={() => setScreen("lobby")}>BACK TO LOBBY</button></div></div>}
       <div className="controls-hint">W / ↑ ACCELERATE · S / ↓ BRAKE · A / ← LEFT · D / → RIGHT · SHIFT NITRO · SPACE HANDBRAKE</div>
       <div className="touch">
         <button onPointerDown={() => keys.current.arrowup = true} onPointerUp={() => keys.current.arrowup = false} onPointerLeave={() => keys.current.arrowup = false}>▲</button>
@@ -436,10 +558,14 @@ export default function App() {
           <span><b>{p.name}</b><small>{p.car}{p.id === socket.current?.id ? " · YOU" : ""}</small></span>
           <em>{p.id === room?.hostId ? "HOST" : "READY"}</em>
         </div>)}</div>
-        <button className="primary wide" onClick={start} disabled={!canStart}>
-          {isHost ? (canStart ? "START RACE" : "RACE IN PROGRESS") : "WAITING FOR HOST"} <span>→</span>
-        </button>
-        {!isHost && <p className="host-note">Only the room host can start the race.</p>}
+        {room?.mode === "quick" && localRacer?.crashed && ["racing", "finished"].includes(room.state) ? (
+          <button className="primary wide" onClick={rejoinQuickRace}>REJOIN QUICK RACE <span>→</span></button>
+        ) : <>
+          <button className="primary wide" onClick={start} disabled={!canStart}>
+            {isHost ? (canStart ? "START RACE" : "RACE IN PROGRESS") : "WAITING FOR HOST"} <span>→</span>
+          </button>
+          {!isHost && <p className="host-note">Only the room host can start the race.</p>}
+        </>}
         <button className="ghost wide" onClick={() => setScreen("menu")}>BACK TO GARAGE</button>
       </div>
     </div> : <div className="menu">
@@ -475,7 +601,7 @@ export default function App() {
         </div>
         <input className="code-input" placeholder="ENTER ROOM CODE" value={code} onChange={e => setCode(e.target.value.toUpperCase())} />
         <button className="ghost wide" onClick={() => enter("join")}>JOIN WITH CODE</button>
-        <div className="audio-row"><span>GAME AUDIO</span><button onClick={() => setMuted(!muted)}>{muted ? "UNMUTE" : "MUTE"}</button></div>
+        <div className="audio-row"><span>MUSIC + ENGINE AUDIO</span><button onClick={toggleAudio}>{muted ? "UNMUTE" : "MUTE"}</button></div>
         <div className="connection">{status === "Connected" ? "● SERVER CONNECTED" : "○ CONNECTING TO SERVER"}</div>
       </aside>
       <footer><span>© 2026 VELOCITY DISTRICT</span><span>WASD TO DRIVE · DODGE TRAFFIC · SHIFT FOR NITRO</span></footer>
