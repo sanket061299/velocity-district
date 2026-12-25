@@ -22,6 +22,7 @@ const TICK_MS = 50;
 const RACE_LAP_METERS = 1000;
 const TOTAL_LAPS = 3;
 const RACE_DISTANCE_METERS = RACE_LAP_METERS * TOTAL_LAPS;
+const MAX_ROOM_PLAYERS = 8;
 
 const clean = (value, max = 18) =>
   String(value || "Racer").replace(/[<>]/g, "").slice(0, max);
@@ -31,6 +32,8 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
 function snapshot(room) {
   return {
     code: room.code,
+    hostId: room.hostId,
+    maxPlayers: MAX_ROOM_PLAYERS,
     state: room.state,
     track: room.track,
     traffic: room.traffic,
@@ -47,6 +50,7 @@ function broadcast(room) {
 function createRoom() {
   const room = {
     code: roomCode(),
+    hostId: null,
     state: "waiting",
     track: "Highway Traffic Run",
     players: new Map(),
@@ -59,6 +63,12 @@ function createRoom() {
 }
 
 function joinRoom(socket, room, details = {}) {
+  if (room.players.size >= MAX_ROOM_PLAYERS) {
+    socket.emit("room:error", `Room is full. Maximum ${MAX_ROOM_PLAYERS} racers are allowed.`);
+    return false;
+  }
+  if (!room.hostId) room.hostId = socket.id;
+
   const player = {
     id: socket.id,
     name: clean(details.name),
@@ -81,6 +91,7 @@ function joinRoom(socket, room, details = {}) {
   socket.join(room.code);
   socket.emit("room:joined", snapshot(room));
   broadcast(room);
+  return true;
 }
 
 io.on("connection", socket => {
@@ -94,14 +105,17 @@ io.on("connection", socket => {
     const code = clean(details?.code, 5).toUpperCase();
     const room = rooms.get(code);
     if (!room) return socket.emit("room:error", "Room code not found.");
-    if (room.state !== "waiting" || room.players.size >= 8) {
-      return socket.emit("room:error", "Room is full or the race has started.");
+    if (room.state !== "waiting") {
+      return socket.emit("room:error", "The race has already started. You can join when the host opens the lobby.");
+    }
+    if (room.players.size >= MAX_ROOM_PLAYERS) {
+      return socket.emit("room:error", `Room is full. Maximum ${MAX_ROOM_PLAYERS} racers are allowed.`);
     }
     joinRoom(socket, room, details);
   });
 
   socket.on("room:quick", details => {
-    let room = [...rooms.values()].find(item => item.state === "waiting" && item.players.size < 8);
+    let room = [...rooms.values()].find(item => item.state === "waiting" && item.players.size < MAX_ROOM_PLAYERS);
     if (!room) room = createRoom();
     joinRoom(socket, room, details);
   });
@@ -124,7 +138,11 @@ io.on("connection", socket => {
   socket.on("race:start", () => {
     const code = players.get(socket.id);
     const room = code && rooms.get(code);
-    if (!room || !["waiting", "finished"].includes(room.state) || room.players.size < 1) return;
+    if (!room) return;
+    if (socket.id !== room.hostId) {
+      return socket.emit("room:error", "Only the room host can start the race.");
+    }
+    if (!["waiting", "finished"].includes(room.state) || room.players.size < 1) return;
 
     room.state = "countdown";
     broadcast(room);
@@ -189,6 +207,9 @@ io.on("connection", socket => {
       if (room.startTimer) clearInterval(room.startTimer);
       rooms.delete(code);
     } else {
+      if (room.hostId === socket.id) {
+        room.hostId = room.players.keys().next().value || null;
+      }
       broadcast(room);
     }
   });
