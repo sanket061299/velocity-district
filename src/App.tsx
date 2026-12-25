@@ -162,7 +162,7 @@ export default function App() {
       <section className="race-hud">
         <div className="position"><small>POSITION</small><strong>{position}<sup>TH</sup></strong></div>
         <div className="speed"><strong>{speed}</strong><span>KM/H</span><div className="meter"><i style={{ width: `${Math.min(speed / 3.2, 100)}%` }} /></div></div>
-        <div className="race-info"><span>LAP</span><b>1 / 3</b><span>NITRO</span><b className="nitro">READY ▰▰▰</b></div>
+        <div className="race-info"><span>LAP</span><b>{(room?.players.find(p=>p.id===socket.current?.id)?.lap)||1} / 3</b><span>NITRO</span><b className="nitro">READY ▰▰▰</b></div>
       </section>
       {countdown !== "" && <div className="countdown">{countdown}</div>}
       <div className="controls-hint">WASD / ARROWS · SHIFT NITRO · SPACE HANDBRAKE</div>
