@@ -98,3 +98,8 @@ After pulling an update, rebuild the container so bundled model files are copied
 git pull origin main
 docker compose up -d --build
 ```
+
+## Quick Match crash recovery and game audio
+Quick Match racers can rejoin the same active room after a traffic crash. The server restores their racer near the current race distance and grants five seconds of collision protection to get moving again. Quick Match remains an endless, lap-free survival run; private rooms keep the three-lap format.
+
+The game includes an original synthwave-style music loop and synthesized engine audio generated locally with the Web Audio API. Music and engine volume share the menu and in-race mute toggle. Audio begins after the player interacts with the game, in line with browser autoplay restrictions.
