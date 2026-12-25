@@ -1,17 +1,17 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Canvas, useFrame } from "@react-three/fiber";
-import { PerspectiveCamera, Stars } from "@react-three/drei";
+import { PerspectiveCamera, useGLTF } from "@react-three/drei";
 import { io, Socket } from "socket.io-client";
 import * as THREE from "three";
 
 const cars = [
-  { name: "Apex R", type: "Street", color: "#ed3348", top: 278 },
-  { name: "Vortex GT", type: "Track", color: "#16b8d4", top: 302 },
-  { name: "Nebula X", type: "Hyper", color: "#a78bfa", top: 330 },
-  { name: "Nightfall S", type: "Sport", color: "#f5a623", top: 290 }
+  { name: "Apex R", type: "Hypercar", model: "/models/race_future.glb", color: "#ed3348", top: 330 },
+  { name: "Vortex GT", type: "Track Car", model: "/models/race.glb", color: "#16b8d4", top: 302 },
+  { name: "Nebula X", type: "Sport Hatch", model: "/models/hatchback_sports.glb", color: "#a78bfa", top: 280 },
+  { name: "Nightfall S", type: "Sports Sedan", model: "/models/sedan_sports.glb", color: "#f5a623", top: 290 }
 ];
 type Racer = { id: string; name: string; car: string; color: string; x: number; z: number; heading: number; speed: number; lap: number; distance: number; finished: boolean; crashed?: boolean; place: number | null };
-type TrafficCar = { id: string; x: number; distance: number; color: string; z?: number };
+type TrafficCar = { id: string; x: number; distance: number; speed: number; model: string; color: string; z?: number };
 type Room = { code: string; state: string; track: string; players: Racer[]; traffic: TrafficCar[] };
 type Keys = Record<string, boolean>;
 const serverUrl = import.meta.env.VITE_SERVER_URL || (import.meta.env.DEV ? "http://localhost:3001" : window.location.origin);
@@ -56,57 +56,68 @@ function Road({ distance }: { distance: number }) {
       </group>)}</group>)}
   </group>;
 }
-function Car({ position, color, heading = 0, speed = 0 }: { position: [number, number, number]; color: string; heading?: number; speed?: number }) {
-  const body = useRef<THREE.Group>(null);
-  const wheels = useRef<(THREE.Mesh | null)[]>([]);
+function CarModel({
+  modelUrl,
+  position,
+  heading = 0,
+  speed = 0,
+  preview = false,
+  scale = 1
+}: {
+  modelUrl: string;
+  position: [number, number, number];
+  heading?: number;
+  speed?: number;
+  preview?: boolean;
+  scale?: number;
+}) {
+  const { scene } = useGLTF(modelUrl);
+  const instance = useMemo(() => scene.clone(true), [scene]);
+  const group = useRef<THREE.Group>(null);
+
   useFrame((_, dt) => {
-    if (body.current) {
-      body.current.position.lerp(new THREE.Vector3(...position), 1 - Math.exp(-dt * 14));
-      body.current.rotation.y = THREE.MathUtils.lerp(body.current.rotation.y, heading, 1 - Math.exp(-dt * 12));
+    if (!group.current) return;
+    if (preview) {
+      group.current.rotation.y += dt * 0.42;
+      return;
     }
-    for (const wheel of wheels.current) {
-      if (wheel) wheel.rotation.x -= (speed / 3.6) * dt * 0.22;
-    }
+    group.current.position.lerp(new THREE.Vector3(...position), 1 - Math.exp(-dt * 16));
+    const targetRotation = Math.PI + heading;
+    group.current.rotation.y = THREE.MathUtils.lerp(group.current.rotation.y, targetRotation, 1 - Math.exp(-dt * 12));
   });
-  return <group ref={body} position={position} rotation={[0, heading, 0]}>
-    <mesh position={[0, 0.58, 0]} castShadow><boxGeometry args={[1.35, 0.48, 2.65]} /><meshStandardMaterial color={color} metalness={0.75} roughness={0.23} /></mesh>
-    <mesh position={[0, 0.93, -0.18]} castShadow><boxGeometry args={[1.05, 0.48, 1.28]} /><meshStandardMaterial color="#111a27" metalness={0.5} roughness={0.18} /></mesh>
-    <mesh position={[0, 0.91, 0.5]}><boxGeometry args={[0.98, 0.28, 0.05]} /><meshStandardMaterial color="#9dd7ed" metalness={0.8} roughness={0.1} /></mesh>
-    {[-0.73, 0.73].flatMap((x, xi) => [-0.82, 0.82].map((z, zi) => {
-      const index = xi * 2 + zi;
-      return <mesh key={index} ref={node => { wheels.current[index] = node; }} position={[x, 0.34, z]} rotation={[0, 0, Math.PI / 2]}>
-        <cylinderGeometry args={[0.31, 0.31, 0.18, 16]} /><meshStandardMaterial color="#080a0e" roughness={0.9} />
-      </mesh>;
-    }))}
-    {[-0.42, 0.42].map(x => <mesh key={x} position={[x, 0.62, 1.34]}><boxGeometry args={[0.24, 0.13, 0.04]} /><meshBasicMaterial color="#ff334f" /></mesh>)}
+
+  return <group ref={group} position={position} rotation={[0, Math.PI + heading, 0]} scale={scale}>
+    <primitive object={instance} />
   </group>;
 }
-function RaceWorld({ racers, traffic, me, distance, mySpeed }: {
+function RaceWorld({ racers, traffic, me, distance, mySpeed, myModel }: {
   racers: Racer[];
   traffic: TrafficCar[];
   me: { x: number; z: number; heading: number };
   distance: number;
   mySpeed: number;
+  myModel: string;
 }) {
   const camera = useRef<THREE.PerspectiveCamera>(null);
   useFrame((_, dt) => {
     if (!camera.current) return;
-    // Keep the chase camera slightly behind the vehicle so steering is visible.
-    const target = new THREE.Vector3(me.x * 0.2, 5.4, 11);
-    camera.current.position.lerp(target, 1 - Math.exp(-dt * 5));
-    camera.current.lookAt(me.x * 0.08, 0.65, -18);
+    const target = new THREE.Vector3(me.x * 0.35, 5.1, 10.5);
+    camera.current.position.lerp(target, 1 - Math.exp(-dt * 6));
+    camera.current.lookAt(me.x * 0.1, 0.55, -18);
   });
   return <>
-    <PerspectiveCamera ref={camera} makeDefault position={[0, 5.4, 11]} fov={66} />
+    <PerspectiveCamera ref={camera} makeDefault position={[0, 5.1, 10.5]} fov={66} />
     <color attach="background" args={["#8ec9e8"]} />
     <fog attach="fog" args={["#8ec9e8", 80, 210]} />
     <hemisphereLight args={["#e9f7ff", "#486b43", 1.2]} />
-    <ambientLight intensity={0.55} />
+    <ambientLight intensity={0.75} />
     <directionalLight position={[-12, 22, 8]} intensity={2.1} castShadow />
     <Road distance={distance} />
-    {traffic.map(t => <Car key={t.id} position={[t.x, 0.04, t.z ?? 0]} color={t.color} speed={55} />)}
-    {racers.map(r => <Car key={r.id} position={[r.x, 0.05, r.z]} heading={r.heading} color={r.color} speed={r.speed} />)}
-    <Car position={[me.x, 0.05, 0]} heading={me.heading} color="#ed3348" speed={mySpeed} />
+    <Suspense fallback={null}>
+      {traffic.map(t => <CarModel key={t.id} modelUrl={`/models/${t.model || "sedan.glb"}`} position={[t.x, 0.02, t.z ?? 0]} speed={t.speed} scale={1.05} />)}
+      {racers.map(r => <CarModel key={r.id} modelUrl={cars.find(item => item.name === r.car)?.model || "/models/sedan.glb"} position={[r.x, 0.02, r.z]} heading={r.heading} speed={r.speed} scale={1.05} />)}
+      <CarModel modelUrl={myModel} position={[me.x, 0.02, 0]} heading={me.heading} speed={mySpeed} scale={1.08} />
+    </Suspense>
   </>;
 }
 export default function App() {
@@ -205,7 +216,7 @@ export default function App() {
     .filter(t => t.z > -150 && t.z < 28);
   return <main className="app">
     {screen === "race" ? <>
-      <div className="game"><Canvas shadows dpr={[1, 1.5]}><RaceWorld racers={visibleRacers} traffic={visibleTraffic} me={me} distance={currentDistance} mySpeed={speed} /></Canvas></div>
+      <div className="game"><Canvas shadows dpr={[1, 1.5]}><RaceWorld racers={visibleRacers} traffic={visibleTraffic} me={me} distance={currentDistance} mySpeed={speed} myModel={cars[carIndex].model} /></Canvas></div>
       <header className="hud-top">
         <div className="brand small">VELOCITY <b>DISTRICT</b></div>
         <div className="pill">● {status}</div><div className="pill">ROOM {room?.code}</div>
@@ -245,8 +256,14 @@ export default function App() {
         <div className="eyebrow">HIGHWAY TRAFFIC RUN · ONLINE SEASON 01</div>
         <h1>DODGE THE<br /><i>TRAFFIC.</i></h1><p>Race the highway, weave through traffic and survive the pack.</p>
         <div className="car-show">
-          <div className="car-art" style={{ "--car": cars[carIndex].color } as React.CSSProperties}>
-            <div className="car-roof" /><div className="car-body" /><div className="wheel w1" /><div className="wheel w2" />
+          <div className="car-preview-canvas">
+            <Canvas camera={{ position: [4.2, 2.8, 5.2], fov: 34 }} dpr={[1, 1.5]}>
+              <ambientLight intensity={1.0} />
+              <directionalLight position={[4, 7, 5]} intensity={2.2} />
+              <Suspense fallback={null}>
+                <CarModel modelUrl={cars[carIndex].model} position={[0, 0, 0]} preview scale={1.45} />
+              </Suspense>
+            </Canvas>
           </div>
           <div className="car-label"><b>{cars[carIndex].name}</b><small>{cars[carIndex].type} CLASS · TOP SPEED {cars[carIndex].top} KM/H</small></div>
           <div className="car-picker">
