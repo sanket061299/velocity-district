@@ -160,9 +160,12 @@ async function main() {
   // Drive in the starting lane until the traffic collision ends this run.
   let quickInput = { throttle: 1, steer: 0, nitro: false, handbrake: false };
   let quickInputTimer = setInterval(() => quickSocket.emit("player:input", quickInput), 50);
-  await waitFor(() => quickPlayer()?.crashed && quickRoom?.state === "finished", 15000, "Quick Match crash");
-  clearInterval(quickInputTimer);
-  quickSocket.emit("player:input", { throttle: 0, steer: 0, nitro: false, handbrake: false });
+  try {
+    await waitFor(() => quickPlayer()?.crashed && quickRoom?.state === "finished", 15000, "Quick Match crash");
+  } finally {
+    clearInterval(quickInputTimer);
+    quickSocket.emit("player:input", { throttle: 0, steer: 0, nitro: false, handbrake: false });
+  }
   console.log("PASS quick crash: the traffic collision ends the solo run.");
 
   // The crashed racer can rejoin even when every player has crashed and the room is finished.
