@@ -1,60 +1,70 @@
-# Velocity District — multiplayer racing starter
+# Velocity District
 
-A runnable browser-based 3D multiplayer racing prototype built with React, Three.js / React Three Fiber, Rapier, Socket.IO and Node.js.
+A browser-based 3D multiplayer highway racing prototype built with React, Three.js / React Three Fiber, Rapier, Socket.IO and Node.js.
+
+## Game experience
+- Three-dimensional highway scene with roadside trees, guardrails, road lamps and lane markings.
+- Original procedural sports cars and vehicle color selection.
+- Shared traffic vehicles appear in all players' races; the server controls their positions.
+- Server-authoritative player speed, movement, race distance, laps, finish order and traffic collisions.
+- Multiplayer rooms for up to eight racers, room-code joining and quick matchmaking.
+- Countdown, live player positions, distance and speed HUD, and traffic-crash feedback.
+- Responsive keyboard and touch steering controls.
 
 ## Requirements
 - Node.js 20+ and npm
+- Docker Engine with Docker Compose plugin (recommended)
 - Two or more browser tabs/devices to test multiplayer
-- Network access for npm packages and Google Fonts
 
-## Run locally
+## Run with Docker
+```bash
+docker compose up -d --build
+```
+Open http://localhost:3001.
+
+Check container and health:
+```bash
+docker compose ps
+curl http://localhost:3001/health
+docker compose logs -f
+```
+Stop:
+```bash
+docker compose down
+```
+
+## Run in development mode
 ```bash
 npm install
 npm run dev
 ```
-Open http://localhost:5173 in two browser tabs. The Vite client connects to the Socket.IO server at http://localhost:3001.
+Open http://localhost:5173. The Vite client connects to the Socket.IO server at http://localhost:3001 in development.
 
-## Run separately
+Run separately:
 ```bash
 npm run server
 npm run client
 ```
-For a remote server, set `VITE_SERVER_URL` before building/running the client, e.g. `VITE_SERVER_URL=https://your-server.example npm run build`.
+For a remote server, set `VITE_SERVER_URL` before building the client.
 
 ## Controls
 - W / Up: accelerate
 - S / Down: brake
-- A / Left and D / Right: steer
-- Shift: nitro input
-- On mobile, use the on-screen arrows
+- A / Left: steer left
+- D / Right: steer right
+- Shift: nitro boost
+- On mobile: hold the left or right touch controls
 
-## Included
-- 3D scene, city road, lighting, follow camera and original procedural car meshes
-- Car selection, player name, room creation, room-code joining and quick matchmaking
-- Socket.IO room/player synchronization
-- Server-side movement state, basic lap/finish handling and race countdown
-- HUD, connection state, audio mute control and simple generated audio hooks
-- Dockerfile and Docker Compose deployment configuration
-
-## Prototype limitations
-This is a playable starter, not a production AAA game. Cars and tracks are procedural placeholders, not licensed manufacturer models. Multiplayer does not yet include robust anti-cheat, authentication, persistence, ranked matchmaking, secure room ownership, advanced collision/race validation, full audio mixing or sophisticated checkpoint-based lap detection. Production deployment should add rate limits, interpolation and prediction/reconciliation, TLS, origin allowlists, authentication and monitoring.
-
-## Run with Docker
+## Docker image
 ```bash
 docker build -t velocity-district .
-docker run --name velocity-district --rm -p 3001:3001 velocity-district
-```
-Open http://localhost:3001. Health check: http://localhost:3001/health.
-
-Or use Docker Compose:
-```bash
-docker compose up --build
+docker run -d --name velocity-district -p 3001:3001 --restart unless-stopped velocity-district
 ```
 
-For multiplayer testing, open the site in two browser tabs. To allow other devices to connect, expose TCP port 3001 on a reachable host. For public deployment, use HTTPS through a reverse proxy and configure allowed origins.
+The image uses a multi-stage Node 22 Alpine build: Vite builds the frontend, and Express + Socket.IO serves the production frontend and realtime endpoint from the same origin on port 3001.
 
-## Container architecture
-- Multi-stage Node 22 Alpine build.
-- Vite compiles the frontend into `dist/`.
-- Express + Socket.IO serves the compiled frontend from the same origin.
-- Container exposes port 3001 and includes a health check.
+## Prototype limitations
+This is a game prototype, not a production AAA racing title. Car and environmental meshes are procedurally generated placeholders; there are no licensed car brands or imported high-detail models. Traffic currently uses a shared fixed lane pattern rather than complex AI. The current collision model is lane/distance based. Authentication, persistent profiles, ranked leaderboards, secure matchmaking, advanced physics, robust anti-cheat, richer audio mixing, track checkpoint systems and production deployment hardening remain future work.
+
+## Tests
+A GitHub Actions workflow builds the Docker image, starts a test container, and checks the health endpoint, frontend response and Socket.IO handshake on every push to `main`.
