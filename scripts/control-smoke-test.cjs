@@ -46,6 +46,9 @@ async function main() {
   socket.emit("race:start");
   await waitFor(() => room?.state === "racing", 7000, "race countdown");
   await waitFor(() => me()?.distance === 0, 2000, "race reset");
+  assert(room.traffic.length >= 20, "Expected a traffic field with at least 20 cars");
+  assert(typeof room.traffic[0].speed === "number" && room.traffic[0].speed > 0, "Traffic cars need independent speeds");
+  const trafficStartDistance = room.traffic[0].distance;
 
   let currentInput = { throttle: 1, steer: 0, nitro: false, handbrake: false };
   const inputTimer = setInterval(() => controls(currentInput), 50);
@@ -59,6 +62,12 @@ async function main() {
     assert(accelerated.speed >= 35, `Expected acceleration, got ${accelerated.speed} km/h`);
     assert(accelerated.distance > 0, "Expected race distance to increase");
     console.log(`PASS acceleration: ${accelerated.speed} km/h, ${accelerated.distance.toFixed(1)} m`);
+
+    const movingTraffic = await waitFor(() => {
+      const traffic = room?.traffic?.find(car => car.id === room.traffic[0].id);
+      return traffic && traffic.distance > trafficStartDistance + 0.25 ? traffic : null;
+    }, 2500, "independent traffic movement");
+    console.log(`PASS moving traffic: ${trafficStartDistance.toFixed(2)} -> ${movingTraffic.distance.toFixed(2)} m`);
 
     const xBeforeRight = me().x;
     currentInput = { throttle: 1, steer: 1, nitro: false, handbrake: false };
