@@ -117,7 +117,7 @@ io.on("connection", socket => {
   socket.on("race:start", () => {
     const code = players.get(socket.id);
     const room = code && rooms.get(code);
-    if (!room || room.state !== "waiting" || room.players.size < 1) return;
+    if (!room || !["waiting", "finished"].includes(room.state) || room.players.size < 1) return;
 
     room.state = "countdown";
     broadcast(room);
