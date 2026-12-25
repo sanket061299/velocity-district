@@ -460,6 +460,16 @@ export default function App() {
     setCrashInfo(null);
     socket.current?.emit("race:start");
   };
+  const touchKey = (key: string) => ({
+    onPointerDown: (event: React.PointerEvent<HTMLButtonElement>) => {
+      event.preventDefault();
+      event.currentTarget.setPointerCapture(event.pointerId);
+      keys.current[key] = true;
+    },
+    onPointerUp: () => { keys.current[key] = false; },
+    onPointerCancel: () => { keys.current[key] = false; },
+    onLostPointerCapture: () => { keys.current[key] = false; }
+  });
 
   useEffect(() => {
     if (screen !== "race") return;
@@ -543,11 +553,31 @@ export default function App() {
       {countdown !== "" && <div className="countdown">{countdown}</div>}
       {crashInfo && <div className="crash-overlay"><div className="crash-card"><span className="eyebrow">RACE INCIDENT</span><h2>TRAFFIC CRASH</h2><p>{crashInfo}. Your run has ended.</p>{room?.mode === "quick" && <button className="primary wide" onClick={rejoinQuickRace}>REJOIN QUICK RACE</button>}<button className="ghost wide" onClick={() => setScreen("lobby")}>BACK TO LOBBY</button></div></div>}
       <div className="controls-hint">W / ↑ ACCELERATE · S / ↓ BRAKE · A / ← LEFT · D / → RIGHT · SHIFT NITRO · SPACE HANDBRAKE</div>
-      <div className="touch">
-        <button onPointerDown={() => keys.current.arrowup = true} onPointerUp={() => keys.current.arrowup = false} onPointerLeave={() => keys.current.arrowup = false}>▲</button>
-        <button onPointerDown={() => keys.current.arrowleft = true} onPointerUp={() => keys.current.arrowleft = false} onPointerLeave={() => keys.current.arrowleft = false}>◀</button>
-        <button onPointerDown={() => keys.current.arrowdown = true} onPointerUp={() => keys.current.arrowdown = false} onPointerLeave={() => keys.current.arrowdown = false}>▼</button>
-        <button onPointerDown={() => keys.current.arrowright = true} onPointerUp={() => keys.current.arrowright = false} onPointerLeave={() => keys.current.arrowright = false}>▶</button>
+      <div className="mobile-controls" aria-label="Touch driving controls">
+        <div className="touch-steering">
+          <span className="touch-caption">STEERING</span>
+          <div className="steering-buttons">
+            <button type="button" className="touch-control steer-control" aria-label="Steer left" {...touchKey("arrowleft")}>
+              <span>◀</span><small>LEFT</small>
+            </button>
+            <button type="button" className="touch-control steer-control" aria-label="Steer right" {...touchKey("arrowright")}>
+              <span>▶</span><small>RIGHT</small>
+            </button>
+          </div>
+        </div>
+        <div className="touch-pedals">
+          <button type="button" className="touch-control brake-control" aria-label="Brake" {...touchKey("arrowdown")}>
+            <span>▼</span><small>BRAKE</small>
+          </button>
+          <div className="touch-go-stack">
+            <button type="button" className="touch-control nitro-control" aria-label="Nitro boost" {...touchKey("shift")}>
+              <span>⚡</span><small>NITRO</small>
+            </button>
+            <button type="button" className="touch-control gas-control" aria-label="Accelerate" {...touchKey("arrowup")}>
+              <span>▲</span><small>GAS</small>
+            </button>
+          </div>
+        </div>
       </div>
     </> : screen === "lobby" ? <div className="lobby">
       <header><div className="brand">VELOCITY <b>DISTRICT</b></div><div className="pill">● {status}</div></header>
