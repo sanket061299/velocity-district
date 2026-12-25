@@ -126,9 +126,9 @@ io.on("connection", socket => {
       return socket.emit("room:error", "Your racer is already active in this race.");
     }
 
-    let furthestDistance = 0;
+    let furthestDistance = player.distance;
     for (const racer of room.players.values()) {
-      if (racer.id !== player.id && racer.distance > furthestDistance) furthestDistance = racer.distance;
+      if (racer.distance > furthestDistance) furthestDistance = racer.distance;
     }
     const spawnDistance = furthestDistance + 28;
     const lanes = [-3.35, 0, 3.35];
