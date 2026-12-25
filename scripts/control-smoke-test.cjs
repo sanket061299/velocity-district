@@ -142,6 +142,17 @@ async function main() {
     controls({ throttle: 0, steer: 0, nitro: false, handbrake: false });
   }
 
+  // A racer can leave a private multiplayer race while it is actively running.
+  const privateExitPeer = peers[10];
+  const privateExitId = privateExitPeer.id;
+  const privateExit = new Promise(resolve => privateExitPeer.once("room:left", resolve));
+  privateExitPeer.emit("room:leave");
+  await privateExit;
+  await waitFor(() => room?.state === "racing" && !room.players.some(player => player.id === privateExitId),
+    3000, "private multiplayer racer leaving mid-race");
+  assert.equal(room.players.length, 11, "Leaving mid-race must remove the racer from the active room");
+  console.log("PASS multiplayer exit: a racer can leave a private race at any time.");
+
   // Quick Match is a separate endless survival room with no lap counter or 3-lap finish.
   const quickSocket = io(url, { timeout: 7000, reconnection: false });
   peers.push(quickSocket);
@@ -170,9 +181,14 @@ async function main() {
   assert(quickRoom.players.some(player => player.id === quickGuest.id), "The Quick Match guest must be a participant");
   console.log("PASS quick start permissions: a non-host racer can start Quick Match.");
 
-  // Leave the original racer alone for the solo crash/rejoin and endless-distance checks.
-  quickGuest.disconnect();
-  await waitFor(() => quickRoom?.players?.length === 1, 3000, "Quick Match guest leaving");
+  // A Quick Match racer can exit cleanly while the race is in progress.
+  const quickGuestLeft = new Promise(resolve => quickGuest.once("room:left", resolve));
+  quickGuest.emit("room:leave");
+  await quickGuestLeft;
+  await waitFor(() => quickRoom?.players?.length === 1, 3000, "Quick Match guest leaving mid-race");
+  console.log("PASS quick race exit: any racer can leave an active Quick Match.");
+
+  // Continue solo for the crash/rejoin and endless-distance checks.
   const quickPlayer = () => quickRoom?.players?.find(player => player.id === quickSocket.id);
   await waitFor(() => quickPlayer()?.lap === 0, 2000, "lap-free quick race state");
   console.log("PASS quick match: mode is endless and lap counter is disabled.");
