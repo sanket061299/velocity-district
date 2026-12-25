@@ -151,8 +151,28 @@ async function main() {
   quickSocket.emit("room:quick", { name: "QuickTest", car: "Apex R", color: "#ed3348" });
   await waitFor(() => quickRoom?.players?.some(player => player.id === quickSocket.id), 5000, "quick match room creation");
   assert.equal(quickRoom.mode, "quick", "Quick Match must create or join a quick-mode room");
-  quickSocket.emit("race:start");
-  await waitFor(() => quickRoom?.state === "racing", 7000, "quick race countdown");
+
+  // Join a second racer and let that non-host start the Quick Match.
+  const quickGuest = io(url, { timeout: 7000, reconnection: false });
+  peers.push(quickGuest);
+  await connect(quickGuest);
+  quickGuest.on("room:update", update => { quickRoom = update; });
+  const quickGuestJoined = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error("Timed out joining Quick Match as a guest")), 5000);
+    quickGuest.once("room:joined", joined => { clearTimeout(timer); resolve(joined); });
+    quickGuest.once("room:error", message => { clearTimeout(timer); reject(new Error(message)); });
+  });
+  quickGuest.emit("room:quick", { name: "QuickGuest", car: "Vortex GT", color: "#16b8d4" });
+  await quickGuestJoined;
+  await waitFor(() => quickRoom?.players?.length === 2, 3000, "second Quick Match racer joining");
+  quickGuest.emit("race:start");
+  await waitFor(() => quickRoom?.state === "racing", 7000, "guest-started quick race countdown");
+  assert(quickRoom.players.some(player => player.id === quickGuest.id), "The Quick Match guest must be a participant");
+  console.log("PASS quick start permissions: a non-host racer can start Quick Match.");
+
+  // Leave the original racer alone for the solo crash/rejoin and endless-distance checks.
+  quickGuest.disconnect();
+  await waitFor(() => quickRoom?.players?.length === 1, 3000, "Quick Match guest leaving");
   const quickPlayer = () => quickRoom?.players?.find(player => player.id === quickSocket.id);
   await waitFor(() => quickPlayer()?.lap === 0, 2000, "lap-free quick race state");
   console.log("PASS quick match: mode is endless and lap counter is disabled.");
