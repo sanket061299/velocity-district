@@ -94,6 +94,9 @@ async function main() {
   socket.emit("race:start");
   await waitFor(() => room?.state === "racing", 7000, "host race countdown");
   await waitFor(() => me()?.distance === 0, 2000, "race reset");
+  const gridSpots = new Set(room.players.map(player => `${player.x}:${player.distance}`));
+  assert.equal(gridSpots.size, room.players.length, "Each racer must receive a separate staggered starting-grid position");
+  console.log("PASS starting grid: twelve racers assigned distinct grid positions.");
   assert(room.traffic.length >= 20, "Expected a traffic field with at least 20 cars");
   assert(typeof room.traffic[0].speed === "number" && room.traffic[0].speed > 0, "Traffic cars need independent speeds");
   const trafficStartDistance = room.traffic[0].distance;
