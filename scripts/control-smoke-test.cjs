@@ -72,26 +72,13 @@ async function main() {
   const roomCode = room.code;
   assert.equal(room.hostId, hostId, "The room creator must be the host");
 
-  // Fill the room to its advertised maximum of eight racers.
-  for (let index = 1; index <= 7; index += 1) {
+  // Join twelve racers to prove the former eight-player room cap is gone.
+  for (let index = 1; index <= 11; index += 1) {
     await joinPeer(index, roomCode);
   }
-  await waitFor(() => room?.players?.length === 8, 5000, "eight racers joining");
-  assert.equal(room.players.length, 8, "A room must contain no more than eight racers");
-  console.log("PASS room capacity: eight racers admitted.");
-
-  // A ninth racer must be rejected by the server, not just hidden by the UI.
-  const overflow = io(url, { timeout: 7000, reconnection: false });
-  await connect(overflow);
-  const overflowMessage = new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error("The ninth racer was not rejected")), 3000);
-    overflow.once("room:error", message => { clearTimeout(timer); resolve(message); });
-  });
-  overflow.emit("room:join", { code: roomCode, name: "Overflow", car: "Apex R" });
-  const fullMessage = await overflowMessage;
-  assert.match(fullMessage, /full|maximum 8/i);
-  overflow.disconnect();
-  console.log("PASS room limit: ninth racer rejected.");
+  await waitFor(() => room?.players?.length === 12, 7000, "twelve racers joining");
+  assert.equal(room.players.length, 12, "A room must accept more than the previous eight-player cap");
+  console.log("PASS open room: twelve racers joined one room with no fixed player cap.");
 
   // Guests cannot start the countdown; only the creator/host can.
   const guestError = new Promise((resolve, reject) => {
